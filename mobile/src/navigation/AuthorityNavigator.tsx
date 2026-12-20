@@ -20,6 +20,8 @@ import { AuthorityAnalyticsScreen } from '../screens/authority/AuthorityAnalytic
 import { AuthorityNotificationsScreen } from '../screens/authority/AuthorityNotificationsScreen';
 import { AuthorityProfileScreen } from '../screens/authority/AuthorityProfileScreen';
 import { AuthorityDetailScreen } from '../screens/authority/AuthorityDetailScreen';
+import { AdminPortalScreen } from '../screens/authority/AdminPortalScreen';
+import { useAuth } from '../hooks/useAuth';
 
 const Tab = createBottomTabNavigator<AuthorityTabParamList>();
 const Stack = createNativeStackNavigator<AuthorityStackParamList>();
@@ -121,6 +123,7 @@ const tabStyles = StyleSheet.create({
 // ─── Authority Tabs with Responsive Shell ────────────────────────────────────
 const AuthorityTabs = (_props: any) => {
   const { isWide } = useBreakpoint();
+  const { user } = useAuth();
   const [activeRoute, setActiveRoute] = useState<string>('AuthorityDashboard');
   const tabNavRef = useRef<any>(null);
 
@@ -161,6 +164,7 @@ const AuthorityTabs = (_props: any) => {
           <Tab.Screen name="AuthorityAnalytics" component={AuthorityAnalyticsScreen as any} options={{ title: 'Analytics' }} />
           <Tab.Screen name="AuthorityNotifications" component={AuthorityNotificationsScreen as any} options={{ title: 'Feed' }} />
           <Tab.Screen name="AuthorityProfile" component={AuthorityProfileScreen as any} options={{ title: 'Profile' }} />
+          {user?.isAdmin && <Tab.Screen name="AdminPortal" component={AdminPortalScreen as any} options={{ title: 'Admin' }} />}
         </Tab.Navigator>
       </View>
     </WorkspaceShell>

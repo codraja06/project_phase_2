@@ -9,6 +9,8 @@ import { ApiResponse } from '../utils/apiResponse';
 import { revokeSession } from '../services/sessionService';
 import { closeSessionConnections } from '../services/liveNotifications';
 import { closeAccountConnections } from '../services/liveNotifications';
+import { Complaint } from '../models/Complaint';
+import { Notification } from '../models/Notification';
 import bcrypt from 'bcryptjs';
 import {
   loginSchema,
@@ -25,6 +27,9 @@ export const login = async (req: AuthRequest, res: Response, next: NextFunction)
     const user = await User.findOne({ email: validated.email });
     if (!user) {
       throw new ApiError(401, 'Invalid email or password.');
+    }
+    if (user.isActive === false) {
+      throw new ApiError(403, 'This account has been deactivated. Contact your administrator.');
     }
 
     const isMatch = await user.comparePassword(validated.password);
@@ -65,6 +70,7 @@ export const googleAuth = async (req: AuthRequest, res: Response, next: NextFunc
     const email = identity.email.toLowerCase().trim();
     let user = await User.findOne({ email });
     if (!user && role === 'authority') throw new ApiError(403, 'Officer accounts must be provisioned by your administrator.');
+    if (user && user.isActive === false) throw new ApiError(403, 'This account has been deactivated. Contact your administrator.');
     if (user && user.role !== role) throw new ApiError(403, 'Please use the login portal for your account role.');
     // Link existing accounts only after their password has established ownership.
     if (user && user.googleId !== identity.sub) throw new ApiError(401, 'Use email and password to sign in to this existing account.');
@@ -195,6 +201,52 @@ export const changePassword = async (req: AuthRequest, res: Response, next: Next
     closeAccountConnections(String(updated._id));
     const token = generateToken({ userId: String(updated._id), role: updated.role, sessionVersion: updated.sessionVersion });
     res.status(200).json(new ApiResponse('Password changed successfully. Other sessions have ended.', { user: updated, token }));
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const exportMyData = async (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    if (!req.user) throw new ApiError(401, 'Unauthorized');
+    const [complaints, notifications] = await Promise.all([
+      Complaint.find({ createdBy: req.user._id }).select('-notificationOutbox -notificationOutboxPending -auditPending -imageFingerprint -internalNotes').sort({ createdAt: -1 }).lean(),
+      Notification.find({ recipient: req.user._id }).select('title message complaintId readAt createdAt resolution').sort({ createdAt: -1 }).lean(),
+    ]);
+    const userObj = req.user.toJSON();
+    res.status(200).json(new ApiResponse('Personal data export ready', {
+      exportedAt: new Date().toISOString(),
+      account: userObj,
+      complaints,
+      notifications,
+      note: 'Authentication tokens, passwords, OTP hashes, and internal audit secrets are excluded.',
+    }));
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const requestAccountDeletion = async (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    if (!req.user) throw new ApiError(401, 'Unauthorized');
+    if (req.user.role === 'authority') {
+      throw new ApiError(403, 'Officer and administrator accounts must be deactivated by an administrator.');
+    }
+    const confirmation = String(req.body?.confirm || '').trim().toUpperCase();
+    if (confirmation !== 'DELETE') {
+      throw new ApiError(400, 'Type DELETE to confirm your account deletion request.');
+    }
+    const user = await User.findById(req.user._id);
+    if (!user) throw new ApiError(404, 'User not found');
+    user.deletionRequestedAt = new Date();
+    user.isActive = false;
+    user.deactivatedAt = new Date();
+    user.sessionVersion = (user.sessionVersion || 0) + 1;
+    await user.save();
+    closeAccountConnections(String(user._id));
+    res.status(200).json(new ApiResponse('Account deletion requested and access deactivated. Existing complaint and audit records are retained per municipal retention rules.', {
+      deletionRequestedAt: user.deletionRequestedAt,
+    }));
   } catch (error) {
     next(error);
   }

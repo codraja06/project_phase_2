@@ -30,7 +30,7 @@ export const AuthorityMobileHeader: React.FC<Props> = ({ title, subtitle, rightN
       ]}
     >
       <TouchableOpacity onPress={toggleMenu} style={styles.menuBtn} accessibilityRole="button" accessibilityLabel="Open Menu">
-        <Ionicons name="menu" size={24} color={COLORS.gold} />
+        <Ionicons name="menu" size={22} color={COLORS.textPrimary} />
       </TouchableOpacity>
 
       <View style={styles.textContainer}>
@@ -49,16 +49,18 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: COLORS.cinematic,
+    backgroundColor: COLORS.surface,
     paddingHorizontal: 16,
-    paddingBottom: 16,
+    paddingBottom: 12,
     borderBottomWidth: 1,
-    borderBottomColor: COLORS.gold,
+    borderBottomColor: COLORS.borderLight,
     zIndex: 100,
   },
   menuBtn: {
-    width: 44, height: 44, borderRadius: 8,
-    backgroundColor: COLORS.authorityPrimary,
+    width: 40, height: 40, borderRadius: 8,
+    backgroundColor: COLORS.background,
+    borderWidth: 1,
+    borderColor: COLORS.borderLight,
     alignItems: 'center', justifyContent: 'center',
     marginRight: 12,
   },
@@ -69,14 +71,14 @@ const styles = StyleSheet.create({
   },
   title: {
     ...TYPOGRAPHY.h3,
-    color: COLORS.onCinematic,
-    fontSize: 18,
-    lineHeight: 24
+    color: COLORS.textPrimary,
+    fontSize: 17,
+    lineHeight: 22,
   },
   subtitle: {
     ...TYPOGRAPHY.caption,
-    color: '#94A3B8',
-    marginTop: 2,
+    color: COLORS.textMuted,
+    marginTop: 1,
   },
   rightSection: {
     flexDirection: 'row',

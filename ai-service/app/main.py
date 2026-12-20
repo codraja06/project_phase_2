@@ -7,6 +7,7 @@ from app.schemas import PredictResponse, ErrorResponse
 from app.detector import detector_instance
 from app.assessment import assess
 from app.image_signature import image_signature, MAX_BYTES
+from app.image_compare import compare_before_after
 
 app = FastAPI(
     title="AI Civic Issue Detection Service",
@@ -30,6 +31,15 @@ async def fingerprint_image(image: UploadFile = File(...)):
     contents = await image.read(MAX_BYTES + 1)
     try:
         return await run_in_threadpool(image_signature, contents)
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error))
+
+@app.post('/compare-images')
+async def compare_images(before: UploadFile = File(...), after: UploadFile = File(...)):
+    before_bytes = await before.read(MAX_BYTES + 1)
+    after_bytes = await after.read(MAX_BYTES + 1)
+    try:
+        return await run_in_threadpool(compare_before_after, before_bytes, after_bytes)
     except ValueError as error:
         raise HTTPException(status_code=400, detail=str(error))
 

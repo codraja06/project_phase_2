@@ -8,6 +8,11 @@ interface ComplaintStatusTimelineProps {
   createdAt: string;
   updatedAt?: string;
   resolvedAt?: string | null;
+  assignedDepartment?: string;
+  assignedAt?: string | null;
+  completionSubmittedAt?: string | null;
+  completionReview?: 'pending' | 'accepted' | 'rejected' | null;
+  reopenedCount?: number;
 }
 
 export const ComplaintStatusTimeline: React.FC<ComplaintStatusTimelineProps> = (props) => {

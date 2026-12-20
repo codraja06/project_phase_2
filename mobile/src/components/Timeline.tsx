@@ -11,57 +11,79 @@ interface TimelineProps {
   createdAt: string;
   updatedAt?: string;
   resolvedAt?: string | null;
+  assignedDepartment?: string;
+  assignedAt?: string | null;
+  completionSubmittedAt?: string | null;
+  completionReview?: 'pending' | 'accepted' | 'rejected' | null;
+  reopenedCount?: number;
 }
 
 export const Timeline: React.FC<TimelineProps> = ({
   status,
   verified = false,
   createdAt,
-  updatedAt,
   resolvedAt,
+  assignedDepartment,
+  assignedAt,
+  completionSubmittedAt,
+  completionReview,
+  reopenedCount = 0,
 }) => {
   const normStatus = (status || '').toString().toLowerCase().trim();
 
-  const isSubmittedDone = true;
   const isVerifiedDone = Boolean(verified);
-  const isInProgressDone = normStatus === 'in progress' || normStatus === 'in_progress' || normStatus === 'resolved';
+  const isAssignedDone = Boolean(assignedDepartment);
+  const isInProgressOrLater = normStatus === 'in progress' || normStatus === 'in_progress' || normStatus === 'resolved';
   const isResolvedDone = normStatus === 'resolved';
+  const hasResolutionEvidence = Boolean(completionSubmittedAt);
 
   const steps = [
     {
       key: 'submitted',
       title: 'Complaint Submitted',
-      subtitle: 'Recorded into municipal dispatch queue',
-      isDone: isSubmittedDone,
-      isActive: normStatus === 'pending' && !isVerifiedDone,
+      subtitle: 'Recorded into the CivicTrack queue',
+      isDone: true,
+      isActive: normStatus === 'pending' && !isVerifiedDone && !isAssignedDone,
       timestamp: createdAt,
     },
     {
       key: 'verified',
-      title: isVerifiedDone ? 'Verified by Municipal Authority' : 'Pending Authority Verification',
-      subtitle: isVerifiedDone
-        ? 'Verification recorded by an officer'
-        : 'Awaiting triage and site validation',
+      title: isVerifiedDone ? 'Verified by Authority' : 'Under Review',
+      subtitle: isVerifiedDone ? 'Officer verified report details' : 'Awaiting officer triage and verification',
       isDone: isVerifiedDone,
-      isActive: normStatus === 'pending' && isVerifiedDone,
+      isActive: normStatus === 'pending' && !isVerifiedDone,
       timestamp: null,
     },
     {
+      key: 'assigned',
+      title: isAssignedDone ? `Assigned to ${assignedDepartment}` : 'Department Assignment',
+      subtitle: isAssignedDone ? 'Routed to the responsible department' : 'Awaiting department assignment',
+      isDone: isAssignedDone,
+      isActive: normStatus === 'pending' && isVerifiedDone && !isAssignedDone,
+      timestamp: assignedAt || null,
+    },
+    {
       key: 'inProgress',
-      title: 'Remediation In Progress',
-      subtitle: 'Current complaint status: in progress',
+      title: reopenedCount > 0 && !isResolvedDone ? `Reopened · In Progress (${reopenedCount})` : 'Work In Progress',
+      subtitle: isInProgressOrLater ? 'Active department handling' : 'Begins after review and dispatch',
       isDone: isResolvedDone,
       isActive: normStatus === 'in progress' || normStatus === 'in_progress',
       timestamp: null,
     },
+    ...(hasResolutionEvidence ? [{
+      key: 'evidence',
+      title: completionReview === 'accepted' ? 'Resolution Evidence Accepted' : completionReview === 'rejected' ? 'Resolution Evidence Rejected' : 'Resolution Submitted',
+      subtitle: completionReview === 'accepted' ? 'Repair photo reviewed and accepted' : completionReview === 'rejected' ? 'Further work requested by reviewer' : 'Repair photo awaiting authority review',
+      isDone: completionReview === 'accepted' || isResolvedDone,
+      isActive: completionReview === 'pending',
+      timestamp: completionSubmittedAt || null,
+    }] : []),
     {
       key: 'resolved',
-      title: isResolvedDone ? 'Remediation Resolved ✓' : 'Remediation Resolved',
-      subtitle: isResolvedDone
-        ? 'Complaint status recorded as resolved'
-        : 'Remediation scheduled upon inspection',
+      title: isResolvedDone ? 'Resolved' : 'Resolution Pending',
+      subtitle: isResolvedDone ? 'Completed and verified by authority' : 'Updated once authorized work finishes',
       isDone: isResolvedDone,
-      isActive: isResolvedDone,
+      isActive: false,
       timestamp: resolvedAt || null,
     },
   ];
@@ -120,7 +142,7 @@ export const Timeline: React.FC<TimelineProps> = ({
                 >
                   {step.title}
                 </Text>
-                {step.isActive && (
+                {step.isActive && !step.isDone && (
                   <View style={styles.activePill}>
                     <Text style={styles.activePillText}>ACTIVE</Text>
                   </View>
@@ -148,10 +170,9 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.surface,
     borderRadius: BORDER_RADIUS.lg,
     padding: 18,
-    borderWidth: 1.5,
-    borderColor: COLORS.border,
+    borderWidth: 1,
+    borderColor: COLORS.borderLight,
     marginVertical: 14,
-    ...SHADOWS.card,
   },
   headerTitle: {
     fontSize: 15,

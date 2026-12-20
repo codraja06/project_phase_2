@@ -66,7 +66,7 @@ export const BarChart: React.FC<BarChartProps> = ({
       style={{ height, width: '100%' }}
     >
       {/* Y-axis reference lines */}
-      <View style={[StyleSheet.absoluteFillObject, styles.gridLines]} pointerEvents="none">
+      <View style={[StyleSheet.absoluteFillObject, styles.gridLines, { bottom: 20 }]} pointerEvents="none">
         {[1, 0.75, 0.5, 0.25].map(pct => (
           <View
             key={pct}
@@ -292,7 +292,7 @@ const styles = StyleSheet.create({
     flex: 1,
     flexDirection: 'row',
     alignItems: 'flex-end',
-    paddingBottom: 18,
+    paddingBottom: 2,
     gap: 2,
   },
   barCol: {
@@ -313,15 +313,14 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 3,
   },
   valueLabel: {
-    fontSize: 9,
+    fontSize: 10,
     color: COLORS.textSecondary,
-    marginBottom: 2,
+    marginBottom: 4,
     fontWeight: '600',
   },
   xLabel: {
-    position: 'absolute',
-    bottom: 0,
-    fontSize: 9,
+    marginTop: 6,
+    fontSize: 10,
     color: COLORS.textMuted,
     textAlign: 'center',
     width: '100%',

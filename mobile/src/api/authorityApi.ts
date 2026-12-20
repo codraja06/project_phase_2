@@ -12,7 +12,7 @@ export const authorityApi = {
     const response: any = await axiosClient.get('/authority/analytics', { params }); return response.data;
   },
   async getAllComplaints(params?: {
-    department?: string; overdue?: boolean;
+    department?: string; overdue?: boolean; unassigned?: boolean; severity?: string;
     status?: string;
     category?: string;
     search?: string;
@@ -48,5 +48,16 @@ export const authorityApi = {
 
   async deleteComplaint(id: string): Promise<void> {
     await axiosClient.delete(ENDPOINTS.AUTHORITY.DELETE_COMPLAINT(id));
+  },
+
+  async bulkUpdate(input: {
+    ids: string[];
+    action: 'verify' | 'status' | 'assign';
+    status?: 'In Progress' | 'Resolved';
+    department?: string;
+    reason?: string;
+  }): Promise<{ action: string; succeeded: { id: string; complaintId: string }[]; failed: { id: string; reason: string }[] }> {
+    const envelope: any = await axiosClient.post('/authority/complaints/bulk', input);
+    return envelope.data;
   },
 };

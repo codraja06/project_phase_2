@@ -121,8 +121,21 @@ export const AuthorityInsights = ({ navigation, detailed = false }: { navigation
             </View>
             <MiniDonut resolved={data.summary.resolved} total={data.summary.total} size={64} />
           </View>
-          <Text style={styles.subtitle}>Median completed hours: {data.medianResolutionHours?.toFixed(1) ?? 'Unavailable'} / Average unresolved age: {data.unresolvedAge?.averageHours?.toFixed(1) ?? 'Unavailable'} h / Oldest unresolved: {data.unresolvedAge?.oldestHours?.toFixed(1) ?? 'Unavailable'} h. Targets use elapsed hours.</Text>
+          <Text style={styles.subtitle}>Median completed hours: {data.medianResolutionHours?.toFixed(1) ?? 'Unavailable'} / Avg assignment delay: {data.summary.averageAssignmentDelayHours?.toFixed(1) ?? 'Unavailable'} h / Avg work-start delay: {data.summary.averageWorkStartDelayHours?.toFixed(1) ?? 'Unavailable'} h / Average unresolved age: {data.unresolvedAge?.averageHours?.toFixed(1) ?? 'Unavailable'} h / Oldest unresolved: {data.unresolvedAge?.oldestHours?.toFixed(1) ?? 'Unavailable'} h. Targets use elapsed hours.</Text>
+          <Text style={styles.subtitle}>Confirmed duplicates: {data.summary.duplicateCount ?? 0} · Reopened complaints: {data.summary.reopenedCount ?? 0} · SLA escalations: {data.summary.escalatedCount ?? 0}</Text>
+          {data.repairOutcomes && (
+            <Text style={styles.subtitle}>Repair verification outcomes — Accepted: {data.repairOutcomes.accepted}, Pending: {data.repairOutcomes.pending}, Rejected: {data.repairOutcomes.rejected}, None: {data.repairOutcomes.none}</Text>
+          )}
+          {data.feedbackSummary && data.feedbackSummary.count > 0 && (
+            <Text style={styles.subtitle}>Citizen feedback ({data.feedbackSummary.count}) — Avg rating: {data.feedbackSummary.averageRating ?? '—'}/5 · Fixed: {data.feedbackSummary.issueFixedCount} · Not fixed: {data.feedbackSummary.issueNotFixedCount}</Text>
+          )}
           {(data.resolutionByCategory || []).map(row => <TouchableOpacity key={row.category} accessibilityRole="button" onPress={() => openList({ category: row.category, filter: 'resolved' })} style={styles.dataRow}><Text style={styles.dataLabel}>{label(row.category)}</Text><Text style={styles.dataNumber}>{row.resolved} resolved / {row.averageHours.toFixed(1)} h avg</Text></TouchableOpacity>)}
+          {(data.resolutionBySeverity || []).length > 0 && <View><Text style={[styles.panelTitle, { marginTop: 12 }]}>Resolution by severity</Text>
+            {data.resolutionBySeverity!.map(row => <View key={row.severity} style={styles.dataRow}><Text style={styles.dataLabel}>{row.severity}</Text><Text style={styles.dataNumber}>{row.resolved} resolved · {row.averageHours.toFixed(1)} h avg</Text></View>)}
+          </View>}
+          {(data.monthlyResolutionTrends || []).length > 0 && <View><Text style={[styles.panelTitle, { marginTop: 12 }]}>Monthly resolution trends</Text>
+            {data.monthlyResolutionTrends!.map(row => <View key={row.month} style={styles.dataRow}><Text style={styles.dataLabel}>{row.month}</Text><Text style={styles.dataNumber}>{row.resolved} resolved · {row.averageHours.toFixed(1)} h avg</Text></View>)}
+          </View>}
           <AdaptiveGrid minWidth={155} maxColumns={3} gap={10}>
             <View style={styles.metric}><Text style={styles.metricValue}>{data.summary.unresolved ?? data.summary.pending + data.summary.inProgress}</Text><Text style={styles.metricLabel}>Unresolved reports</Text></View>
             <View style={styles.metric}><Text style={styles.metricValue}>{data.summary.averageResolutionHours == null ? '—' : data.summary.averageResolutionHours.toFixed(1)}</Text><Text style={styles.metricLabel}>Average completed hours</Text></View>
@@ -154,6 +167,14 @@ export const AuthorityInsights = ({ navigation, detailed = false }: { navigation
                 <View style={styles.dataRow}><Text style={styles.dataLabel}>{label(category.category)}</Text><Text style={styles.dataNumber}>{category.count} · {Math.round(category.count / data.summary.total * 100)}%</Text></View>
                 <View style={styles.track}><View style={[styles.categoryFill, { width: `${category.count / data.summary.total * 100}%` }]} /></View>
               </TouchableOpacity>)}
+              {(data.severityDistribution || []).length > 0 && <View style={{ marginTop: 20 }}>
+                <Text style={styles.panelTitle}>Severity distribution</Text>
+                {data.severityDistribution!.map(row => <View key={row.level} style={styles.dataRow}><Text style={styles.dataLabel}>{row.level}</Text><Text style={styles.dataNumber}>{row.count}</Text></View>)}
+              </View>}
+              {data.priorityDistribution && <View style={{ marginTop: 16 }}>
+                <Text style={styles.panelTitle}>Priority distribution</Text>
+                {Object.entries(data.priorityDistribution).map(([key, count]) => <View key={key} style={styles.dataRow}><Text style={styles.dataLabel}>{label(key)}</Text><Text style={styles.dataNumber}>{count}</Text></View>)}
+              </View>}
             </View>}
           </AdaptiveGrid>}
           {section === 'geography' && <View style={styles.panel}><View style={styles.heading}><View><Text style={styles.panelTitle}>Geographic distribution</Text><Text style={styles.subtitle}>Valid stored coordinates grouped into 0.1° cells. Up to 100 most reported cells.</Text></View></View>

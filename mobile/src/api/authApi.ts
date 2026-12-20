@@ -81,4 +81,14 @@ export const authApi = {
     const envelope: any = await axiosClient.put(ENDPOINTS.AUTH.CHANGE_PASSWORD, data);
     return envelope?.data?.token ? envelope.data : undefined;
   },
+
+  async exportMyData(): Promise<any> {
+    const envelope: any = await axiosClient.get('/auth/me/export');
+    return envelope.data;
+  },
+
+  async requestDeletion(confirm: string): Promise<{ deletionRequestedAt: string }> {
+    const envelope: any = await axiosClient.post('/auth/me/deletion-request', { confirm });
+    return envelope.data;
+  },
 };

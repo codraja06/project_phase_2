@@ -5,6 +5,7 @@ import React, { useState, useCallback } from 'react';
 import {
   View,
   Text,
+  TextInput,
   StyleSheet,
   ScrollView,
   Image,
@@ -30,7 +31,9 @@ import { Timeline } from '../../components/Timeline';
 import { LoadingSpinner } from '../../components/LoadingSpinner';
 import { StatusBadge } from '../../components/StatusBadge';
 import { TriageSummary } from '../../components/TriageSummary';
+import { Button } from '../../components/ui/Button';
 import { useBreakpoint } from '../../hooks/useBreakpoint';
+import { selectImage } from '../../services/imageSelection';
 import { formatDate } from '../../utils/date';
 
 type Props = NativeStackScreenProps<CitizenStackParamList, 'ComplaintDetail'>;
@@ -43,6 +46,47 @@ export const ComplaintDetailScreen: React.FC<Props> = ({ route, navigation }) =>
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [expandedDesc, setExpandedDesc] = useState(false);
+  const [fbRating, setFbRating] = useState(5);
+  const [fbFixed, setFbFixed] = useState(true);
+  const [fbComment, setFbComment] = useState('');
+  const [fbImageUri, setFbImageUri] = useState('');
+  const [reopenReason, setReopenReason] = useState('');
+  const [actionBusy, setActionBusy] = useState(false);
+  const [actionMsg, setActionMsg] = useState('');
+  const [actionErr, setActionErr] = useState('');
+
+  const pickFeedbackImage = async () => {
+    try {
+      const picked = await selectImage('library');
+      if (picked?.uri) setFbImageUri(picked.uri);
+    } catch (e: any) {
+      setActionErr(e.message || 'Could not select image.');
+    }
+  };
+
+  const submitFeedback = async () => {
+    setActionBusy(true); setActionMsg(''); setActionErr('');
+    try {
+      const updated = await complaintApi.submitFeedback(complaintId, { rating: fbRating, issueFixed: fbFixed, comment: fbComment.trim(), imageUri: fbImageUri || undefined });
+      setComplaint(updated);
+      setFbImageUri('');
+      setActionMsg('Thank you. Your feedback has been recorded.');
+    } catch (e: any) {
+      setActionErr(e.message || 'Could not submit feedback.');
+    } finally { setActionBusy(false); }
+  };
+
+  const sendReopenRequest = async () => {
+    setActionBusy(true); setActionMsg(''); setActionErr('');
+    try {
+      const updated = await complaintApi.requestReopen(complaintId, reopenReason.trim());
+      setComplaint(updated);
+      setReopenReason('');
+      setActionMsg('Reopening request submitted for officer review.');
+    } catch (e: any) {
+      setActionErr(e.message || 'Could not submit reopening request.');
+    } finally { setActionBusy(false); }
+  };
 
   const fetchDetail = async () => {
     try {
@@ -243,6 +287,11 @@ export const ComplaintDetailScreen: React.FC<Props> = ({ route, navigation }) =>
                     createdAt={complaint.createdAt}
                     updatedAt={complaint.updatedAt}
                     resolvedAt={complaint.resolvedAt}
+                    assignedDepartment={complaint.assignedDepartment}
+                    assignedAt={complaint.assignedAt}
+                    completionSubmittedAt={complaint.completionSubmittedAt}
+                    completionReview={complaint.completionReview}
+                    reopenedCount={complaint.resolutionHistory?.length || 0}
                   />
                 </Animated.View>
               </View>
@@ -344,6 +393,11 @@ export const ComplaintDetailScreen: React.FC<Props> = ({ route, navigation }) =>
                   createdAt={complaint.createdAt}
                   updatedAt={complaint.updatedAt}
                   resolvedAt={complaint.resolvedAt}
+                  assignedDepartment={complaint.assignedDepartment}
+                  assignedAt={complaint.assignedAt}
+                  completionSubmittedAt={complaint.completionSubmittedAt}
+                  completionReview={complaint.completionReview}
+                  reopenedCount={complaint.resolutionHistory?.length || 0}
                 />
               </Animated.View>
             </View>
@@ -362,7 +416,64 @@ export const ComplaintDetailScreen: React.FC<Props> = ({ route, navigation }) =>
             </View>
           </>}
           {complaint.statusHistory?.length ? complaint.statusHistory.map((event, index) => <Text key={`${index}-${event.at}`} style={{ color: COLORS.textSecondary }}>{event.status} · {new Date(event.at).toLocaleString()}</Text>) : null}
+          {complaint.resolutionHistory?.length ? <Disclosure title={`Previous resolutions (${complaint.resolutionHistory.length})`}>
+            {complaint.resolutionHistory.map((h, i) => <Text key={`${i}-${h.resolvedAt}`} style={{ color: COLORS.textSecondary }}>Resolved {new Date(h.resolvedAt).toLocaleString()}{h.reopenedAt ? ` · Reopened ${new Date(h.reopenedAt).toLocaleString()}: ${h.reopenReason || ''}` : ''}</Text>)}
+          </Disclosure> : null}
         </View>
+
+        {(complaint.status === 'Resolved' || complaint.feedback || complaint.reopenRequest) && (
+          <View style={{ maxWidth: 1440, width: '100%', alignSelf: 'center', padding: 16, gap: 12, backgroundColor: COLORS.surface, marginTop: 12, borderRadius: 10, borderWidth: 1, borderColor: COLORS.borderLight }}>
+            <Text style={{ color: COLORS.textPrimary, fontSize: 17, fontWeight: '700' }}>Feedback & reopening</Text>
+            {!!actionMsg && <Text accessibilityLiveRegion="polite" style={{ color: COLORS.primaryDark }}>{actionMsg}</Text>}
+            {!!actionErr && <Text accessibilityRole="alert" style={{ color: COLORS.error }}>{actionErr}</Text>}
+
+            {complaint.feedback ? (
+              <View style={{ gap: 6 }}>
+                <Text style={{ color: COLORS.textPrimary, fontWeight: '600' }}>Your rating: {complaint.feedback.rating}/5 · Issue fixed: {complaint.feedback.issueFixed ? 'Yes' : 'No'}</Text>
+                {!!complaint.feedback.comment && <Text style={{ color: COLORS.textSecondary }}>{complaint.feedback.comment}</Text>}
+                {!!complaint.feedback.evidenceImageUrl && <Image source={{ uri: complaint.feedback.evidenceImageUrl }} accessibilityLabel="Feedback supporting photo" style={{ width: '100%', maxWidth: 320, height: 160, borderRadius: 8, backgroundColor: COLORS.backgroundNeutral }} resizeMode="contain" />}
+              </View>
+            ) : complaint.status === 'Resolved' ? (
+              <Disclosure title="Rate this resolution">
+                <View style={{ gap: 10 }}>
+                  <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+                    {[1, 2, 3, 4, 5].map(star => (
+                      <Button key={star} title={`${star} ★`} size="sm" variant={fbRating === star ? 'default' : 'outline'} onPress={() => setFbRating(star)} />
+                    ))}
+                  </View>
+                  <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+                    <Button title="Yes, fixed" size="sm" variant={fbFixed ? 'default' : 'outline'} onPress={() => setFbFixed(true)} />
+                    <Button title="No, still not fixed" size="sm" variant={!fbFixed ? 'default' : 'outline'} onPress={() => setFbFixed(false)} />
+                  </View>
+                  <TextInput accessibilityLabel="Optional feedback comment" placeholder="Optional comment on the service" value={fbComment} onChangeText={setFbComment} multiline style={{ minHeight: 44, borderWidth: 1, borderColor: COLORS.border, borderRadius: 8, padding: 10, color: COLORS.textPrimary }} />
+                  <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                    <Button title={fbImageUri ? 'Change photo' : 'Attach supporting photo (optional)'} size="sm" variant="outline" onPress={pickFeedbackImage} />
+                    {!!fbImageUri && <Button title="Remove photo" size="sm" variant="ghost" onPress={() => setFbImageUri('')} />}
+                  </View>
+                  <Button title={actionBusy ? 'Submitting…' : 'Submit feedback'} disabled={actionBusy} onPress={submitFeedback} />
+                </View>
+              </Disclosure>
+            ) : null}
+
+            {complaint.reopenRequest && (
+              <View style={{ gap: 4, borderTopWidth: 1, borderColor: COLORS.borderLight, paddingTop: 10 }}>
+                <Text style={{ color: COLORS.textPrimary, fontWeight: '600' }}>Reopening request: {complaint.reopenRequest.status}</Text>
+                <Text style={{ color: COLORS.textSecondary }}>Reason: {complaint.reopenRequest.reason}</Text>
+                {!!complaint.reopenRequest.reviewNote && <Text style={{ color: COLORS.textSecondary }}>Officer note: {complaint.reopenRequest.reviewNote}</Text>}
+              </View>
+            )}
+
+            {complaint.status === 'Resolved' && complaint.reopenRequest?.status !== 'pending' && (
+              <Disclosure title="Request reopening">
+                <View style={{ gap: 10 }}>
+                  <Text style={{ color: COLORS.textSecondary }}>If the problem was not resolved or returned, explain why it needs further attention.</Text>
+                  <TextInput accessibilityLabel="Reason to reopen complaint" placeholder="Explain clearly (at least 10 characters)" value={reopenReason} onChangeText={setReopenReason} multiline style={{ minHeight: 60, borderWidth: 1, borderColor: COLORS.border, borderRadius: 8, padding: 10, color: COLORS.textPrimary }} />
+                  <Button title={actionBusy ? 'Sending…' : 'Submit reopening request'} variant="outline" disabled={actionBusy || reopenReason.trim().length < 10} onPress={sendReopenRequest} />
+                </View>
+              </Disclosure>
+            )}
+          </View>
+        )}
       </ScrollView>
     </SafeAreaView>
   );

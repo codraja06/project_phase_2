@@ -41,7 +41,7 @@ export const CitizenMapScreen = ({ navigation }: any) => {
   </SafeAreaView>;
 };
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: COLORS.background }, header: { padding: 16, gap: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', backgroundColor: COLORS.surface, borderTopWidth: 4, borderTopColor: COLORS.primary, borderBottomWidth: 1, borderBottomColor: COLORS.secondarySurface }, title: { fontSize: 21, color: COLORS.textPrimary, fontWeight: '700' }, subtitle: { fontSize: 12, lineHeight: 19, color: COLORS.textSecondary },
+  root: { flex: 1, backgroundColor: COLORS.background }, header: { padding: 16, gap: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', backgroundColor: COLORS.surface, borderBottomWidth: 1, borderBottomColor: COLORS.borderLight }, title: { fontSize: 20, color: COLORS.textPrimary, fontWeight: '700', letterSpacing: -0.3 }, subtitle: { fontSize: 12, lineHeight: 19, color: COLORS.textSecondary },
   body: { flex: 1, minHeight: 0, gap: 12, padding: 12 }, map: { flex: 1, minHeight: 220, borderRadius: 12, overflow: 'hidden', backgroundColor: COLORS.backgroundNeutral },
   listWide: { width: 300 }, list: { flex: 1 }, item: { padding: 14, gap: 9, borderRadius: 10, backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.borderLight }, itemTitle: { color: COLORS.textPrimary, fontWeight: '600', fontSize: 14 }, empty: { padding: 24, gap: 16 },
 });

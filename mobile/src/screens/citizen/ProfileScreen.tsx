@@ -46,6 +46,42 @@ export const ProfileScreen = ({ navigation }: any) => {
   const [changePasswordVisible, setChangePasswordVisible] = useState(false);
   const [notifSettingsVisible, setNotifSettingsVisible] = useState(false);
   const [logoutModalVisible, setLogoutModalVisible] = useState(false);
+  const [deletionVisible, setDeletionVisible] = useState(false);
+  const [deleteConfirm, setDeleteConfirm] = useState('');
+  const [privacyBusy, setPrivacyBusy] = useState(false);
+
+  const handleExportMyData = async () => {
+    setPrivacyBusy(true);
+    try {
+      const payload = await authApi.exportMyData();
+      const json = JSON.stringify(payload, null, 2);
+      if (Platform.OS === 'web' && typeof document !== 'undefined') {
+        const blob = new Blob([json], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `civictrack-my-data-${new Date().toISOString().slice(0, 10)}.json`;
+        link.click();
+        URL.revokeObjectURL(url);
+      }
+      showMessage('Data Export Ready', `Exported ${payload.complaints?.length || 0} complaint(s) and ${payload.notifications?.length || 0} notification(s). Secrets and tokens are excluded.`);
+    } catch (e: any) {
+      showMessage('Export Failed', e.message || 'Could not export your data.');
+    } finally { setPrivacyBusy(false); }
+  };
+
+  const handleRequestDeletion = async () => {
+    setPrivacyBusy(true);
+    try {
+      await authApi.requestDeletion(deleteConfirm.trim());
+      setDeletionVisible(false);
+      setDeleteConfirm('');
+      showMessage('Account Deactivated', 'Your deletion request has been recorded and your session has been closed.');
+      await logout();
+    } catch (e: any) {
+      showMessage('Request Failed', e.message || 'Type DELETE to confirm.');
+    } finally { setPrivacyBusy(false); }
+  };
 
   // Edit Profile Form State
   const [name, setName] = useState(user?.name || '');
@@ -219,6 +255,20 @@ export const ProfileScreen = ({ navigation }: any) => {
           label: 'About CivicTrack Platform',
           sub: 'Version 1.0.0 • AI-Driven Civic Tech',
           onPress: handleAbout},
+        {
+          icon: 'download-outline' as const,
+          iconBg: COLORS.backgroundNeutral,
+          iconColor: COLORS.textSecondary,
+          label: privacyBusy ? 'Preparing Data Export…' : 'Export My Data',
+          sub: 'Download your profile, complaints and alerts (JSON)',
+          onPress: handleExportMyData},
+        {
+          icon: 'trash-outline' as const,
+          iconBg: COLORS.errorLight,
+          iconColor: COLORS.error,
+          label: 'Request Account Deletion',
+          sub: 'Deactivate account while preserving required audit records',
+          onPress: () => { setDeleteConfirm(''); setDeletionVisible(true); }},
       ]},
   ];
 
@@ -464,6 +514,18 @@ export const ProfileScreen = ({ navigation }: any) => {
       </FormDialog>
 
       {/* Logout Confirmation Dialog */}
+      <FormDialog visible={deletionVisible} onClose={() => setDeletionVisible(false)}>
+        <View style={styles.modalHeader}>
+          <Text style={styles.modalTitle}>Request Account Deletion</Text>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Close dialog" onPress={() => setDeletionVisible(false)} style={{ minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' }}>
+            <Ionicons name="close" size={24} color={COLORS.textSecondary} />
+          </TouchableOpacity>
+        </View>
+        <Text style={{ color: COLORS.textSecondary, marginBottom: 12 }}>Your account access will be deactivated immediately. Submitted complaint records required for municipal audit are retained under retention policies. Type DELETE to confirm.</Text>
+        <Input label="Confirmation" value={deleteConfirm} onChangeText={setDeleteConfirm} placeholder="Type DELETE" autoCapitalize="characters" />
+        <Button title="Confirm Deletion Request" loading={privacyBusy} disabled={privacyBusy || deleteConfirm.trim().toUpperCase() !== 'DELETE'} onPress={handleRequestDeletion} style={{ marginTop: SPACING.sm }} />
+      </FormDialog>
+
       <ConfirmationDialog
         visible={logoutModalVisible}
         title="Sign Out of CivicTrack"

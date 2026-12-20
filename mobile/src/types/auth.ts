@@ -8,6 +8,9 @@ export interface User {
   googleId?: string;
   role: UserRole;
   isAdmin?: boolean;
+  isActive?: boolean;
+  deactivatedAt?: string | null;
+  deletionRequestedAt?: string | null;
   department?: string;
   emailVerifiedAt?: string | null;
   phoneVerifiedAt?: string | null;

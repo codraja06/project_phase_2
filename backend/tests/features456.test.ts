@@ -29,7 +29,7 @@ describe('Civic assistance and authority analytics', () => {
         providerBody = JSON.parse(body); providerAuthorization = req.headers.authorization;
         const question = providerBody.messages.at(-1).content;
         res.setHeader('Content-Type', 'application/json');
-        res.end(JSON.stringify({ choices: [{ message: { content: question === 'malformed provider test' ? 'invalid json' : JSON.stringify({ intent: 'report' }) } }] }));
+        res.end(JSON.stringify(question === 'malformed provider test' ? { unexpected: true } : { choices: [{ message: { content: 'Open Report Issue and follow the 5 guided steps to report your issue.' } }] }));
       });
     });
     await new Promise<void>(resolve => provider.listen(0, '127.0.0.1', resolve));

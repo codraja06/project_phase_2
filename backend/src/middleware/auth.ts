@@ -24,6 +24,9 @@ export const authenticate = async (req: AuthRequest, _res: Response, next: NextF
     if (!user) {
       throw new ApiError(401, 'User associated with this token no longer exists.');
     }
+    if (user.isActive === false) {
+      throw new ApiError(403, 'This account has been deactivated. Contact your administrator.');
+    }
     if ((decoded.sessionVersion || 0) !== (user.sessionVersion || 0)) throw new ApiError(401, 'Your credentials changed. Please sign in again.');
 
     req.user = user;

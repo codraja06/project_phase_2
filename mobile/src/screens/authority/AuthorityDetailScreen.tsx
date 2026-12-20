@@ -205,7 +205,18 @@ export const AuthorityDetailScreen: React.FC<Props> = ({ route, navigation }) =>
                 <Card style={{ marginTop: SPACING.lg }}>
                   <CardContent>
                     <View style={styles.metaHeaderRow}><Ionicons name="git-network-outline" size={18} color={COLORS.textSecondary} /><Text style={styles.metaCardTitle}> Resolution Progress</Text></View>
-                    <ComplaintStatusTimeline status={complaint.status} createdAt={complaint.createdAt} updatedAt={complaint.updatedAt} resolvedAt={complaint.resolvedAt} />
+                    <ComplaintStatusTimeline
+                      status={complaint.status}
+                      verified={complaint.verified}
+                      createdAt={complaint.createdAt}
+                      updatedAt={complaint.updatedAt}
+                      resolvedAt={complaint.resolvedAt}
+                      assignedDepartment={complaint.assignedDepartment}
+                      assignedAt={complaint.assignedAt}
+                      completionSubmittedAt={complaint.completionSubmittedAt}
+                      completionReview={complaint.completionReview}
+                      reopenedCount={complaint.resolutionHistory?.length || 0}
+                    />
                   </CardContent>
                 </Card>
               </Animated.View>
@@ -217,7 +228,7 @@ export const AuthorityDetailScreen: React.FC<Props> = ({ route, navigation }) =>
                 <View style={styles.topBadgeRow}>
                   <Text style={styles.complaintCode}>{complaintCode}</Text>
                   <Badge label={`${priority.toUpperCase()} PRIORITY`} variant={(priority === 'urgent' || priority === 'high') ? 'destructive' : 'secondary'} />
-                  <Badge label={isVerified ? 'VERIFIED' : 'UNVERIFIED'} variant={isVerified ? 'success' : 'warning'} icon={<Ionicons name={isVerified ? "shield-checkmark" : "shield-outline"} size={10} color="#FFF" />} />
+                  <Badge label={isVerified ? 'VERIFIED' : 'UNVERIFIED'} variant={isVerified ? 'success' : 'warning'} icon={<Ionicons name={isVerified ? "shield-checkmark" : "shield-outline"} size={10} color={isVerified ? COLORS.successDark : COLORS.pendingDark} />} />
                   <Text style={styles.dateText}>Reported {formattedDate}</Text>
                 </View>
 
@@ -326,7 +337,18 @@ export const AuthorityDetailScreen: React.FC<Props> = ({ route, navigation }) =>
                 <Card style={{ marginTop: SPACING.lg }}>
                   <CardContent>
                     <Text style={styles.metaCardTitle}>Resolution Pipeline</Text>
-                    <ComplaintStatusTimeline status={complaint.status} createdAt={complaint.createdAt} updatedAt={complaint.updatedAt} resolvedAt={complaint.resolvedAt} />
+                    <ComplaintStatusTimeline
+                      status={complaint.status}
+                      verified={complaint.verified}
+                      createdAt={complaint.createdAt}
+                      updatedAt={complaint.updatedAt}
+                      resolvedAt={complaint.resolvedAt}
+                      assignedDepartment={complaint.assignedDepartment}
+                      assignedAt={complaint.assignedAt}
+                      completionSubmittedAt={complaint.completionSubmittedAt}
+                      completionReview={complaint.completionReview}
+                      reopenedCount={complaint.resolutionHistory?.length || 0}
+                    />
                   </CardContent>
                 </Card>
               </Animated.View>
@@ -355,8 +377,8 @@ export const AuthorityDetailScreen: React.FC<Props> = ({ route, navigation }) =>
 
 const styles = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: COLORS.surface },
-  headerBar: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: SPACING.lg, paddingTop: 10, paddingBottom: 14, backgroundColor: COLORS.surface, borderBottomWidth: 2, borderBottomColor: COLORS.gold },
-  backBtn: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.1)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.2)', marginRight: SPACING.md },
+  headerBar: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: SPACING.lg, paddingTop: 10, paddingBottom: 14, backgroundColor: COLORS.surface, borderBottomWidth: 1, borderBottomColor: COLORS.borderLight },
+  backBtn: { width: 38, height: 38, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.background, borderWidth: 1, borderColor: COLORS.borderLight, marginRight: SPACING.md },
   headerTitle: { ...TYPOGRAPHY.h3, color: COLORS.textPrimary, flex: 1 },
   container: { flex: 1, backgroundColor: COLORS.backgroundNeutral },
   scrollContent: { paddingBottom: SPACING['5xl'] },
@@ -389,7 +411,7 @@ const styles = StyleSheet.create({
   infoValue: { ...TYPOGRAPHY.bodySmall, color: COLORS.textPrimary, fontWeight: '500' },
   infoSubValue: { ...TYPOGRAPHY.caption, color: COLORS.textSecondary, marginTop: 2 },
   readMoreText: { ...TYPOGRAPHY.caption, fontWeight: '700', color: COLORS.primary, marginTop: 4 },
-  actionsSection: { marginTop: SPACING['3xl'], padding: SPACING.xl, backgroundColor: COLORS.surface, borderRadius: BORDER_RADIUS.md, borderWidth: 1, borderColor: COLORS.borderLight, borderTopWidth: 3, borderTopColor: COLORS.gold, ...SHADOWS.sm },
+  actionsSection: { marginTop: SPACING['3xl'], padding: SPACING.xl, backgroundColor: COLORS.surface, borderRadius: BORDER_RADIUS.md, borderWidth: 1, borderColor: COLORS.borderLight },
   actionsSectionHeader: { ...TYPOGRAPHY.caption, fontWeight: '800', color: COLORS.textSecondary, marginBottom: SPACING.lg, textAlign: 'center' },
   actionBtn: { marginBottom: SPACING.md },
 });

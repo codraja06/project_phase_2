@@ -15,6 +15,10 @@ export interface IUser extends Document {
   role: UserRole;
   isAdmin?: boolean;
   department?: string;
+  isActive?: boolean;
+  deactivatedAt?: Date | null;
+  deletionRequestedAt?: Date | null;
+  anonymizedAt?: Date | null;
   sessionVersion?: number;
   emailVerifiedAt?: Date | null;
   phoneVerifiedAt?: Date | null;
@@ -36,6 +40,10 @@ const UserSchema = new Schema<IUser>(
     role: { type: String, enum: ['citizen', 'authority'], default: 'citizen' },
     isAdmin: { type: Boolean, default: false },
     department: { type: String, trim: true, maxlength: 100 },
+    isActive: { type: Boolean, default: true },
+    deactivatedAt: { type: Date, default: null },
+    deletionRequestedAt: { type: Date, default: null },
+    anonymizedAt: { type: Date, default: null },
     sessionVersion: { type: Number, default: 0 },
     emailVerifiedAt: { type: Date, default: null },
     phoneVerifiedAt: { type: Date, default: null },

@@ -15,6 +15,7 @@ import { Notification } from '../models/Notification';
 import { possibleDuplicates } from '../services/duplicateService';
 import { appendNotificationIntent, attemptNotificationFlush, notificationIntent } from '../services/notificationOutboxService';
 import { uploadToCloudinary } from '../services/cloudinaryService';
+import { compareRepairImages } from '../services/aiService';
 import { withPriority, priorityScoreExpression, readEvidence, calculatePriority } from '../services/triageService';
 import { analyticsQuery, analyticsFilter } from '../services/analyticsService';
 
@@ -129,11 +130,15 @@ export const submitCompletion = async (req: AuthRequest, res: Response, next: Ne
     if (!complaint) throw new ApiError(404, 'Complaint not found');
     if (complaint.status !== 'In Progress') throw new ApiError(400, 'Repair evidence requires an in-progress complaint.');
     if (!req.file) throw new ApiError(400, 'Completion image required.');
+    const note = typeof req.body?.note === 'string' ? req.body.note.trim().slice(0, 1000) : '';
+    const comparison = await compareRepairImages(complaint.imageUrl, req.file.path);
     const url = await uploadToCloudinary(req.file.path);
-    complaint.auditHistory = [...(complaint.auditHistory || []), { action: 'repair-evidence-submitted', at: new Date(), by: req.user!._id, before: complaint.completionImageUrl || '', after: url, reason: 'Completion photo submitted for human review.' }];
-    complaint.completionImageUrl = url; complaint.completionSubmittedAt = new Date(); complaint.completionSubmittedBy = req.user!._id;
+    const submittedAt = new Date();
+    complaint.auditHistory = [...(complaint.auditHistory || []), { action: 'repair-evidence-submitted', at: submittedAt, by: req.user!._id, before: complaint.completionImageUrl || '', after: url, reason: note || 'Completion photo submitted for human review.' }];
+    complaint.completionImageUrl = url; complaint.completionNote = note; complaint.completionComparison = comparison;
+    complaint.completionSubmittedAt = submittedAt; complaint.completionSubmittedBy = req.user!._id;
     complaint.completionReview = 'pending'; complaint.completionReviewedAt = null; complaint.completionReviewedBy = null; complaint.completionReviewNote = '';
-    appendNotificationIntent(complaint, notificationIntent(`${complaint._id}:completion:${complaint.completionSubmittedAt.getTime()}`,
+    appendNotificationIntent(complaint, notificationIntent(`${complaint._id}:completion:${submittedAt.getTime()}`,
       'Repair evidence submitted', 'An officer submitted a completion photo. It awaits authority review.'));
     complaint.$where = authorityScope(req.user);
     await complaint.save();
@@ -224,6 +229,97 @@ export const markNotificationRead = async (req: AuthRequest, res: Response, next
     if (!notification) throw new ApiError(404, 'Notification not found');
     await publishNotificationChange(String(req.user!._id));
     res.json(new ApiResponse('Notification marked read', notification));
+  } catch (e) { next(e); }
+};
+
+export const reviewReopenRequest = async (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    const complaintId = id.parse(req.params.id);
+    const input = z.object({
+      decision: z.enum(['accepted', 'rejected']),
+      note: z.string().trim().min(5, 'Provide a brief reason for your reopening decision.').max(1000),
+    }).parse(req.body);
+    const complaint = await Complaint.findOne({ _id: complaintId, ...authorityScope(req.user) }).select('+notificationOutbox');
+    if (!complaint) throw new ApiError(404, 'Complaint not found');
+    if (!complaint.reopenRequest || complaint.reopenRequest.status !== 'pending') {
+      throw new ApiError(409, 'No pending reopening request for this complaint.');
+    }
+    const now = new Date();
+    complaint.reopenRequest.status = input.decision;
+    complaint.reopenRequest.reviewedAt = now;
+    complaint.reopenRequest.reviewedBy = req.user!._id;
+    complaint.reopenRequest.reviewNote = input.note;
+
+    if (input.decision === 'accepted') {
+      if (complaint.resolvedAt) {
+        complaint.resolutionHistory = [
+          ...(complaint.resolutionHistory || []),
+          {
+            resolvedAt: complaint.resolvedAt,
+            resolvedBy: complaint.officerId || null,
+            reopenedAt: now,
+            reopenedBy: req.user!._id,
+            reopenReason: complaint.reopenRequest.reason,
+          },
+        ];
+      }
+      complaint.status = 'In Progress';
+      complaint.resolvedAt = null;
+      complaint.statusHistory = [...(complaint.statusHistory || []), { status: 'In Progress', at: now, by: req.user!._id }];
+      Object.assign(complaint, calculatePriority(complaint, now));
+      complaint.auditHistory = [...(complaint.auditHistory || []), {
+        action: 'reopen-accepted',
+        at: now,
+        by: req.user!._id,
+        before: 'Resolved',
+        after: 'In Progress',
+        reason: input.note,
+      }];
+      appendNotificationIntent(complaint, notificationIntent(
+        `${complaint._id}:reopen-accepted:${now.getTime()}`,
+        'Complaint reopened',
+        `${complaint.complaintId} was reopened and returned to In Progress. Officer note: ${input.note}`
+      ));
+    } else {
+      complaint.auditHistory = [...(complaint.auditHistory || []), {
+        action: 'reopen-rejected',
+        at: now,
+        by: req.user!._id,
+        before: 'reopen-pending',
+        after: 'Resolved',
+        reason: input.note,
+      }];
+      appendNotificationIntent(complaint, notificationIntent(
+        `${complaint._id}:reopen-rejected:${now.getTime()}`,
+        'Reopening request declined',
+        `Your reopening request for ${complaint.complaintId} was declined. Officer note: ${input.note}`
+      ));
+    }
+
+    complaint.$where = authorityScope(req.user);
+    await complaint.save();
+    await attemptNotificationFlush(complaint._id);
+    res.json(new ApiResponse(`Reopening request ${input.decision}`, withPriority(complaint)));
+  } catch (e) { next(e); }
+};
+
+export const addInternalNote = async (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    const complaintId = id.parse(req.params.id);
+    const { text } = z.object({ text: z.string().trim().min(3, 'Enter at least 3 characters.').max(2000) }).parse(req.body);
+    const complaint = await Complaint.findOne({ _id: complaintId, ...authorityScope(req.user) }).select('+internalNotes');
+    if (!complaint) throw new ApiError(404, 'Complaint not found');
+    const at = new Date();
+    complaint.internalNotes = [
+      ...(complaint.internalNotes || []),
+      { text, by: req.user!._id, byName: req.user!.name || 'Officer', at },
+    ];
+    complaint.auditHistory = [...(complaint.auditHistory || []), {
+      action: 'internal-note-added', at, by: req.user!._id, after: 'note', reason: text.slice(0, 200),
+    }];
+    complaint.$where = authorityScope(req.user);
+    await complaint.save();
+    res.status(201).json(new ApiResponse('Internal note added', withPriority(complaint)));
   } catch (e) { next(e); }
 };
 

@@ -3,7 +3,9 @@ import mongoose, { Schema } from 'mongoose';
 const MessageSchema = new Schema({
   role: { type: String, enum: ['user', 'assistant'], required: true },
   content: { type: String, required: true, maxlength: 6000 },
-  source: { type: String, enum: ['citizen', 'provider-guided', 'guide', 'application'], required: true },
+  source: { type: String, enum: ['citizen', 'provider-guided', 'provider-tool', 'guide', 'application'], required: true },
+  toolsUsed: { type: [String], default: undefined },
+  telemetryId: { type: String, default: undefined },
   createdAt: { type: Date, default: Date.now },
 }, { _id: false });
 const ConversationSchema = new Schema({

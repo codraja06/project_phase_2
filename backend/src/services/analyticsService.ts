@@ -45,7 +45,48 @@ export async function complaintAnalytics(query: z.infer<typeof analyticsQuery>, 
         averageResolutionHours: { $avg: { $cond: [{ $and: [
           { $eq: ['$status', 'Resolved'] }, { $ne: ['$resolvedAt', null] }, { $gte: ['$resolvedAt', '$createdAt'] },
         ] }, { $divide: [{ $subtract: ['$resolvedAt', '$createdAt'] }, 3600000] }, null] } },
+        averageAssignmentDelayHours: { $avg: { $cond: [{ $and: [
+          { $eq: [{ $type: '$assignedAt' }, 'date'] }, { $gte: ['$assignedAt', '$createdAt'] },
+        ] }, { $divide: [{ $subtract: ['$assignedAt', '$createdAt'] }, 3600000] }, null] } },
+        averageWorkStartDelayHours: { $avg: { $cond: [{ $and: [
+          { $eq: [{ $type: '$workStartedAt' }, 'date'] }, { $gte: ['$workStartedAt', '$createdAt'] },
+        ] }, { $divide: [{ $subtract: ['$workStartedAt', '$createdAt'] }, 3600000] }, null] } },
+        duplicateCount: { $sum: { $cond: [{ $ne: [{ $ifNull: ['$duplicateOf', null] }, null] }, 1, 0] } },
+        reopenedCount: { $sum: { $cond: [{ $gt: [{ $size: { $ifNull: ['$resolutionHistory', []] } }, 0] }, 1, 0] } },
+        escalatedCount: { $sum: { $cond: [{ $ne: [{ $ifNull: ['$escalatedAt', null] }, null] }, 1, 0] } },
       } }],
+      severityDistribution: [
+        { $group: { _id: { $ifNull: ['$severityReview.level', { $ifNull: ['$severity.level', { $cond: [{ $eq: ['$severity.state', 'uncertain'] }, 'Uncertain', 'Unavailable'] }] }] }, count: { $sum: 1 } } },
+        { $sort: { count: -1, _id: 1 } },
+      ],
+      priorityDistribution: [
+        { $addFields: { bucket: { $cond: [{ $eq: ['$status', 'Resolved'] }, 'resolved', { $switch: { branches: [
+          { case: { $gte: ['$computedPriorityScore', 65] }, then: 'high' },
+          { case: { $gte: ['$computedPriorityScore', 30] }, then: 'medium' },
+        ], default: 'low' } }] } } },
+        { $group: { _id: '$bucket', count: { $sum: 1 } } },
+      ],
+      repairOutcomes: [
+        { $group: { _id: { $ifNull: ['$completionReview', 'none'] }, count: { $sum: 1 } } },
+      ],
+      feedbackSummary: [
+        { $match: { 'feedback.rating': { $type: 'number' } } },
+        { $group: { _id: null, count: { $sum: 1 }, averageRating: { $avg: '$feedback.rating' },
+          issueFixedCount: { $sum: { $cond: ['$feedback.issueFixed', 1, 0] } },
+          issueNotFixedCount: { $sum: { $cond: ['$feedback.issueFixed', 0, 1] } } } },
+      ],
+      resolutionBySeverity: [
+        { $match: { status: 'Resolved', resolvedAt: { $type: 'date' }, $expr: { $gte: ['$resolvedAt', '$createdAt'] } } },
+        { $group: { _id: { $ifNull: ['$severityReview.level', { $ifNull: ['$severity.level', 'Unavailable'] }] },
+          resolved: { $sum: 1 }, averageHours: { $avg: { $divide: [{ $subtract: ['$resolvedAt', '$createdAt'] }, 3600000] } } } },
+        { $sort: { resolved: -1, _id: 1 } },
+      ],
+      monthlyResolutionTrends: [
+        { $match: { status: 'Resolved', resolvedAt: { $type: 'date' }, createdAt: { $type: 'date' }, $expr: { $gte: ['$resolvedAt', '$createdAt'] } } },
+        { $group: { _id: { $dateToString: { format: '%Y-%m', date: '$resolvedAt', timezone: 'UTC' } },
+          resolved: { $sum: 1 }, averageHours: { $avg: { $divide: [{ $subtract: ['$resolvedAt', '$createdAt'] }, 3600000] } } } },
+        { $sort: { _id: -1 } }, { $limit: 24 }, { $sort: { _id: 1 } },
+      ],
       unresolvedAge: [
         { $match: { status: { $ne: 'Resolved' } } },
         { $group: { _id: null, averageHours: { $avg: { $max: [0, { $divide: [{ $subtract: [now, '$createdAt'] }, 3600000] }] } }, oldestHours: { $max: { $max: [0, { $divide: [{ $subtract: [now, '$createdAt'] }, 3600000] }] } } } },
@@ -79,8 +120,11 @@ export async function complaintAnalytics(query: z.infer<typeof analyticsQuery>, 
       recent: [{ $sort: { createdAt: -1, _id: 1 } }, { $limit: 8 }, { $project: { computedPriorityScore: 0 } }],
     } },
   ]);
-  const summary = result.summary[0] || { total: 0, pending: 0, inProgress: 0, resolved: 0, unresolved: 0, overdue: 0, highPriority: 0, averageResolutionHours: null };
+  const summary = result.summary[0] || { total: 0, pending: 0, inProgress: 0, resolved: 0, unresolved: 0, overdue: 0, highPriority: 0, averageResolutionHours: null, averageAssignmentDelayHours: null, averageWorkStartDelayHours: null, duplicateCount: 0, reopenedCount: 0, escalatedCount: 0 };
   delete summary._id;
+  const feedbackRaw = result.feedbackSummary?.[0] || { count: 0, averageRating: null, issueFixedCount: 0, issueNotFixedCount: 0 };
+  const repairOutcomes = Object.fromEntries((result.repairOutcomes || []).map((r: any) => [r._id || 'none', r.count]));
+  const priorityDistribution = Object.fromEntries((result.priorityDistribution || []).map((r: any) => [r._id || 'low', r.count]));
   const count = result.durationCount[0]?.count || 0;
   let medianResolutionHours: number | null = null;
   if (count) {
@@ -92,7 +136,24 @@ export async function complaintAnalytics(query: z.infer<typeof analyticsQuery>, 
     medianResolutionHours = middle.length ? middle.reduce((sum, row) => sum + row.hours, 0) / middle.length : null;
   }
   return { summary, medianResolutionHours, unresolvedAge: result.unresolvedAge[0] || { averageHours: null, oldestHours: null },
-    resolutionByCategory: result.resolutionByCategory.map((row: any) => ({ category: row._id, resolved: row.resolved, averageHours: row.averageHours })), categories: result.categories.map((c: any) => ({ category: c._id || 'other', count: c.count })),
+    resolutionByCategory: result.resolutionByCategory.map((row: any) => ({ category: row._id, resolved: row.resolved, averageHours: row.averageHours })),
+    resolutionBySeverity: (result.resolutionBySeverity || []).map((row: any) => ({ severity: row._id, resolved: row.resolved, averageHours: row.averageHours })),
+    monthlyResolutionTrends: (result.monthlyResolutionTrends || []).map((row: any) => ({ month: row._id, resolved: row.resolved, averageHours: row.averageHours })),
+    severityDistribution: (result.severityDistribution || []).map((row: any) => ({ level: row._id, count: row.count })),
+    priorityDistribution,
+    repairOutcomes: {
+      accepted: repairOutcomes.accepted || 0,
+      rejected: repairOutcomes.rejected || 0,
+      pending: repairOutcomes.pending || 0,
+      none: repairOutcomes.none || 0,
+    },
+    feedbackSummary: {
+      count: feedbackRaw.count || 0,
+      averageRating: feedbackRaw.averageRating != null ? Number(feedbackRaw.averageRating.toFixed(2)) : null,
+      issueFixedCount: feedbackRaw.issueFixedCount || 0,
+      issueNotFixedCount: feedbackRaw.issueNotFixedCount || 0,
+    },
+    categories: result.categories.map((c: any) => ({ category: c._id || 'other', count: c.count })),
     trends: result.trends.map((t: any) => ({ date: t._id, count: t.count })),
     geography: result.geography.map((g: any) => ({ latitude: g.latitude, longitude: g.longitude, count: g.count,
       label: `${g._id.lat.toFixed(1)}, ${g._id.lng.toFixed(1)}` })),

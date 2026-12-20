@@ -79,12 +79,58 @@ export interface IComplaint extends Document {
   assignedAt?: Date | null;
   assignedBy?: mongoose.Types.ObjectId | null;
   completionImageUrl?: string;
+  completionNote?: string;
+  completionComparison?: {
+    method: string;
+    validated: boolean;
+    changeLevel: 'low' | 'moderate' | 'high';
+    changeScore: number;
+    changedRegionPercent: number;
+    meanLuminanceDiff: number;
+    colorSimilarity: number;
+    summary: string;
+    disclaimer: string;
+    comparedAt: Date;
+  } | null;
   completionSubmittedAt?: Date | null;
   completionSubmittedBy?: mongoose.Types.ObjectId | null;
   completionReview?: 'pending' | 'accepted' | 'rejected' | null;
   completionReviewedAt?: Date | null;
   completionReviewedBy?: mongoose.Types.ObjectId | null;
   completionReviewNote?: string;
+  workStartedAt?: Date | null;
+  escalatedAt?: Date | null;
+  escalationLevel?: number;
+  feedback?: {
+    rating: number;
+    issueFixed: boolean;
+    comment?: string;
+    evidenceImageUrl?: string;
+    submittedAt: Date;
+  } | null;
+  reopenRequest?: {
+    status: 'pending' | 'accepted' | 'rejected';
+    reason: string;
+    requestedAt: Date;
+    requestedBy: mongoose.Types.ObjectId;
+    reviewedAt?: Date | null;
+    reviewedBy?: mongoose.Types.ObjectId | null;
+    reviewNote?: string;
+  } | null;
+  resolutionHistory?: {
+    resolvedAt: Date;
+    resolvedBy?: mongoose.Types.ObjectId | null;
+    reopenedAt?: Date | null;
+    reopenedBy?: mongoose.Types.ObjectId | null;
+    reopenReason?: string;
+  }[];
+  internalNotes?: {
+    text: string;
+    by: mongoose.Types.ObjectId;
+    byName?: string;
+    at: Date;
+  }[];
+  clientSubmissionId?: string | null;
   statusHistory?: { status: ComplaintStatus; at: Date; by?: mongoose.Types.ObjectId }[];
   notificationOutbox?: NotificationIntent[];
   notificationOutboxPending?: boolean;
@@ -196,12 +242,73 @@ const ComplaintSchema = new Schema<IComplaint>(
     assignedAt: { type: Date, default: null },
     assignedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
     completionImageUrl: { type: String, default: '' },
+    completionNote: { type: String, trim: true, maxlength: 1000, default: '' },
+    completionComparison: {
+      type: new Schema({
+        method: { type: String, required: true },
+        validated: { type: Boolean, default: false },
+        changeLevel: { type: String, enum: ['low', 'moderate', 'high'], required: true },
+        changeScore: { type: Number, min: 0, max: 1, required: true },
+        changedRegionPercent: { type: Number, min: 0, max: 100, required: true },
+        meanLuminanceDiff: { type: Number, min: 0, required: true },
+        colorSimilarity: { type: Number, min: -1, max: 1, required: true },
+        summary: { type: String, required: true },
+        disclaimer: { type: String, required: true },
+        comparedAt: { type: Date, required: true },
+      }, { _id: false }),
+      default: null,
+    },
     completionSubmittedAt: { type: Date, default: null },
     completionSubmittedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
     completionReview: { type: String, enum: ['pending', 'accepted', 'rejected', null], default: null },
     completionReviewedAt: { type: Date, default: null },
     completionReviewedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
     completionReviewNote: { type: String, trim: true, default: '' },
+    workStartedAt: { type: Date, default: null },
+    escalatedAt: { type: Date, default: null },
+    escalationLevel: { type: Number, default: 0 },
+    feedback: {
+      type: new Schema({
+        rating: { type: Number, min: 1, max: 5, required: true },
+        issueFixed: { type: Boolean, required: true },
+        comment: { type: String, trim: true, maxlength: 1000, default: '' },
+        evidenceImageUrl: { type: String, default: '' },
+        submittedAt: { type: Date, required: true },
+      }, { _id: false }),
+      default: null,
+    },
+    reopenRequest: {
+      type: new Schema({
+        status: { type: String, enum: ['pending', 'accepted', 'rejected'], required: true },
+        reason: { type: String, trim: true, maxlength: 1000, required: true },
+        requestedAt: { type: Date, required: true },
+        requestedBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+        reviewedAt: { type: Date, default: null },
+        reviewedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+        reviewNote: { type: String, trim: true, maxlength: 1000, default: '' },
+      }, { _id: false }),
+      default: null,
+    },
+    resolutionHistory: [{
+      _id: false,
+      resolvedAt: { type: Date, required: true },
+      resolvedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+      reopenedAt: { type: Date, default: null },
+      reopenedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+      reopenReason: { type: String, trim: true, maxlength: 1000, default: '' },
+    }],
+    internalNotes: {
+      type: [{
+        _id: false,
+        text: { type: String, trim: true, maxlength: 2000, required: true },
+        by: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+        byName: { type: String, trim: true, default: '' },
+        at: { type: Date, required: true },
+      }],
+      default: [],
+      select: false,
+    },
+    clientSubmissionId: { type: String, trim: true, maxlength: 120, default: undefined },
     statusHistory: [{ _id: false, status: { type: String, enum: ['Pending', 'In Progress', 'Resolved'], required: true }, at: { type: Date, required: true }, by: { type: Schema.Types.ObjectId, ref: 'User' } }],
   },
   {
@@ -219,6 +326,7 @@ ComplaintSchema.index({ category: 1, status: 1, createdAt: -1 });
 ComplaintSchema.index({ assignedDepartment: 1, resolvedAt: -1 });
 ComplaintSchema.index({ latitude: 1, longitude: 1, createdAt: -1 });
 ComplaintSchema.index({ duplicateOf: 1 });
+ComplaintSchema.index({ createdBy: 1, clientSubmissionId: 1 }, { unique: true, partialFilterExpression: { clientSubmissionId: { $type: 'string' } } });
 
 // Virtual citizenId pointing to createdBy
 ComplaintSchema.virtual('citizenId').get(function () {

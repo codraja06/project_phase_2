@@ -3,7 +3,7 @@ import { authenticate } from '../middleware/auth';
 import { authorizeRoles } from '../middleware/rbac';
 import { upload, validateImageContent } from '../middleware/upload';
 import { checkDuplicates, getDuplicateCandidates, confirmDuplicate, listDepartmentRules, upsertDepartmentRule,
-  assignDepartment, submitCompletion, reviewCompletion, getHotspots,
+  assignDepartment, submitCompletion, reviewCompletion, reviewReopenRequest, addInternalNote, getHotspots,
   getNotifications, markNotificationRead, reviewTriage, setOfficerDepartment } from '../controllers/managementController';
 
 const router = Router();
@@ -21,4 +21,6 @@ router.patch('/complaints/:id/department', authorizeRoles('authority'), assignDe
 router.patch('/complaints/:id/triage', authorizeRoles('authority'), reviewTriage);
 router.post('/complaints/:id/completion', authorizeRoles('authority'), upload.single('image'), validateImageContent, submitCompletion);
 router.patch('/complaints/:id/completion/review', authorizeRoles('authority'), reviewCompletion);
+router.patch('/complaints/:id/reopen-review', authorizeRoles('authority'), reviewReopenRequest);
+router.post('/complaints/:id/notes', authorizeRoles('authority'), addInternalNote);
 export default router;

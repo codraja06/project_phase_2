@@ -14,12 +14,14 @@ import { NotificationDelivery } from './models/NotificationDelivery';
 import { RevokedToken } from './models/RevokedToken';
 import { RateLimitBucket } from './models/RateLimitBucket';
 import { DepartmentRule } from './models/DepartmentRule';
+import { SlaPolicy } from './models/SlaPolicy';
+import { ChatTelemetry } from './models/ChatTelemetry';
 import { emailConfigured, smsConfigured } from './services/contactDeliveryService';
 
 const startServer = async () => {
   await connectDB();
   // Let declared unique/TTL indexes finish before accepting registration or delivery work.
-  await Promise.all([AuditEvent.init(), User.init(), Complaint.init(), Notification.init(), SignupChallenge.init(), SignupThrottle.init(), NotificationDelivery.init(), RevokedToken.init(), RateLimitBucket.init(), DepartmentRule.init()]);
+  await Promise.all([AuditEvent.init(), User.init(), Complaint.init(), Notification.init(), SignupChallenge.init(), SignupThrottle.init(), NotificationDelivery.init(), RevokedToken.init(), RateLimitBucket.init(), DepartmentRule.init(), SlaPolicy.init(), ChatTelemetry.init()]);
   if (!emailConfigured()) console.warn('Email OTP unavailable: configure real SMTP settings in backend/.env. Development codes are never issued.');
   if (!smsConfigured()) console.warn('SMS OTP unavailable: configure Twilio credentials and an authorized sender in international format in backend/.env.');
 

@@ -28,7 +28,11 @@ export const WorkspaceShell = ({ role, activeRoute, onNavigate, children }: {
   const { user } = useAuth();
   const { unreadCount } = useUnreadCount();
   const wide = width >= 768, expanded = width >= 1200;
-  const items = role === 'citizen' ? CITIZEN : AUTHORITY;
+  const items = role === 'citizen'
+    ? CITIZEN
+    : user?.isAdmin
+      ? [...AUTHORITY, ['AdminPortal', 'Admin Console', 'settings-outline']]
+      : AUTHORITY;
   const current = items.find(i => i[0] === activeRoute)?.[1] || 'Complaint details';
   const profile = role === 'citizen' ? 'CitizenProfile' : 'AuthorityProfile';
   const alerts = role === 'citizen' ? 'Notifications' : 'AuthorityNotifications';

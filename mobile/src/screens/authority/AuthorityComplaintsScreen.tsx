@@ -25,6 +25,7 @@ import { BORDER_RADIUS } from '../../theme/radius';
 import { SHADOWS } from '../../theme/index';
 import { SPACING } from '../../theme/spacing';
 import { TYPOGRAPHY } from '../../theme/typography';
+import { useAuth } from '../../hooks/useAuth';
 import { useBreakpoint } from '../../hooks/useBreakpoint';
 import { useMobileMenu } from '../../contexts/MobileMenuContext';
 import { SearchBar } from '../../components/SearchBar';
@@ -105,7 +106,7 @@ const DesktopComplaintRow: React.FC<TableRowProps> = ({
         onMouseLeave: () => setIsHovered(false),
       } as any)}
     >
-      <TouchableOpacity accessibilityRole="checkbox" accessibilityLabel={`Select ${complaintCode}`} accessibilityState={{ checked: !!isSelected }} onPress={onToggleSelect} style={styles.tableCheckboxBtn} activeOpacity={0.8}>
+      <TouchableOpacity accessibilityRole="checkbox" accessibilityLabel={`Select ${complaintCode}`} accessibilityState={{ checked: !!isSelected }} {...({ 'aria-checked': !!isSelected } as any)} onPress={onToggleSelect} style={styles.tableCheckboxBtn} activeOpacity={0.8}>
         <Ionicons
           name={isSelected ? 'checkbox' : 'square-outline'}
           size={18}
@@ -134,7 +135,7 @@ const DesktopComplaintRow: React.FC<TableRowProps> = ({
         <View style={styles.civRow}>
           <Text style={styles.complaintCodeText}>{complaintCode}</Text>
           {isVerified ? (
-            <Badge label="VERIFIED" variant="default" icon={<Ionicons name="shield-checkmark" size={10} color="#FFF" />} />
+            <Badge label="VERIFIED" variant="success" icon={<Ionicons name="shield-checkmark" size={10} color={COLORS.successDark} />} />
           ) : (
             <Badge label="UNVERIFIED" variant="outline" />
           )}
@@ -221,11 +222,11 @@ const MobileAuthorityCard: React.FC<MobileCardProps> = ({
       <CardContent style={{ padding: SPACING.lg }}>
         <View style={styles.mobileCardHeader}>
           <View style={styles.mobileCardHeaderLeft}>
-            <TouchableOpacity accessibilityRole="checkbox" accessibilityLabel={`Select ${complaintCode}`} accessibilityState={{ checked: !!isSelected }} onPress={onToggleSelect} style={styles.mobileCheckboxBtn} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+            <TouchableOpacity accessibilityRole="checkbox" accessibilityLabel={`Select ${complaintCode}`} accessibilityState={{ checked: !!isSelected }} {...({ 'aria-checked': !!isSelected } as any)} onPress={onToggleSelect} style={styles.mobileCheckboxBtn} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
               <Ionicons name={isSelected ? 'checkbox' : 'square-outline'} size={20} color={isSelected ? COLORS.authorityPrimary : COLORS.textMuted} />
             </TouchableOpacity>
             <Text style={styles.complaintCodeText}>{complaintCode}</Text>
-            {isVerified ? <Badge label="VERIFIED" variant="default" /> : <Badge label="UNVERIFIED" variant="outline" />}
+            {isVerified ? <Badge label="VERIFIED" variant="success" /> : <Badge label="UNVERIFIED" variant="outline" />}
           </View>
           <StatusBadge status={complaint.status} size="sm" />
         </View>
@@ -278,6 +279,7 @@ const MobileAuthorityCard: React.FC<MobileCardProps> = ({
 export const AuthorityComplaintsScreen = ({ navigation, route }: any) => {
   const fetchRequest = useRef(0);
   const { toggleMenu } = useMobileMenu();
+  const { user } = useAuth();
   const { isDesktop, isMobile } = useBreakpoint();
   const [complaints, setComplaints] = useState<Complaint[]>([]);
   const [loadError, setLoadError] = useState('');
@@ -290,11 +292,16 @@ export const AuthorityComplaintsScreen = ({ navigation, route }: any) => {
   const initialFilter = route?.params?.filter || 'all';
   const [statusFilter, setStatusFilter] = useState<string>(initialFilter === 'urgent' ? 'all' : initialFilter);
   const [priorityFilter, setPriorityFilter] = useState(initialFilter === 'urgent' ? 'high' : 'all');
+  const [severityFilter, setSeverityFilter] = useState<string>(route?.params?.severity || 'all');
+  const [categoryFilter, setCategoryFilter] = useState<string>(route?.params?.category || 'all');
+  const [unassignedOnly, setUnassignedOnly] = useState<boolean>(Boolean(route?.params?.unassigned));
   const [sortBy, setSortBy] = useState('priority');
 
 
   useEffect(() => { const timer = setTimeout(() => setAppliedSearch(searchQuery), 300); return () => clearTimeout(timer); }, [searchQuery]);
-  useEffect(() => { setPage(1); }, [priorityFilter, sortBy, statusFilter, appliedSearch, route?.params?.from, route?.params?.to, route?.params?.category, route?.params?.department, route?.params?.overdue]);
+  useEffect(() => { setPage(1); }, [priorityFilter, severityFilter, categoryFilter, unassignedOnly, sortBy, statusFilter, appliedSearch, route?.params?.from, route?.params?.to, route?.params?.department, route?.params?.overdue]);
+  useEffect(() => { if (route?.params?.category) setCategoryFilter(route.params.category); }, [route?.params?.category]);
+  useEffect(() => { if (route?.params?.unassigned !== undefined) setUnassignedOnly(Boolean(route.params.unassigned)); }, [route?.params?.unassigned]);
   useEffect(() => { setSearchQuery(route?.params?.search || ''); }, [route?.params?.search]);
 
   const [toast, setToast] = useState<{ visible: boolean; message: string; type: 'success' | 'error' | 'info' }>({ visible: false, message: '', type: 'success' });
@@ -309,7 +316,7 @@ export const AuthorityComplaintsScreen = ({ navigation, route }: any) => {
   useFocusEffect(
     React.useCallback(() => {
       fetchComplaints();
-    }, [route?.params?.filter, priorityFilter, sortBy, page, statusFilter, appliedSearch, route?.params?.from, route?.params?.to, route?.params?.category, route?.params?.department, route?.params?.overdue])
+    }, [route?.params?.filter, priorityFilter, severityFilter, categoryFilter, unassignedOnly, sortBy, page, statusFilter, appliedSearch, route?.params?.from, route?.params?.to, route?.params?.department, route?.params?.overdue])
   );
 
   const fetchComplaints = async () => {
@@ -317,8 +324,13 @@ export const AuthorityComplaintsScreen = ({ navigation, route }: any) => {
     try {
       setLoading(true); setLoadError('');
       const date = new Date().toISOString().slice(0, 10);
-      const res = await authorityApi.getAllComplaints({ priority: priorityFilter, sortBy, page, limit: 25,
-        status: ['all','today'].includes(statusFilter) ? undefined : statusFilter, search: appliedSearch, category: route?.params?.category, department: route?.params?.department, overdue: route?.params?.overdue,
+      const res = await authorityApi.getAllComplaints({
+        priority: priorityFilter,
+        severity: severityFilter === 'all' ? undefined : severityFilter,
+        category: categoryFilter === 'all' ? undefined : categoryFilter,
+        unassigned: user?.isAdmin && unassignedOnly ? true : undefined,
+        sortBy, page, limit: 25,
+        status: ['all','today'].includes(statusFilter) ? undefined : statusFilter, search: appliedSearch, department: route?.params?.department, overdue: route?.params?.overdue,
         from: statusFilter === 'today' ? date : route?.params?.from, to: statusFilter === 'today' ? date : route?.params?.to });
       if (request !== fetchRequest.current) return;
       setComplaints(res.complaints || []);
@@ -383,16 +395,32 @@ export const AuthorityComplaintsScreen = ({ navigation, route }: any) => {
     <Text style={styles.tableDate}>Page {pagination.page} of {pagination.pages} · {pagination.total} reports</Text>
     <Button title="Next page" variant="outline" size="sm" disabled={loading || page >= pagination.pages} onPress={() => { setSelectedIds([]); setPage(page + 1); }} />
   </View>;
-  const priorityControls = <View>
-    {(route?.params?.department || route?.params?.overdue || route?.params?.from || route?.params?.to || (route?.params?.category && route.params.category !== 'all')) && <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
-      <Text style={styles.tableDate}>Date range: {route?.params?.from || 'Any'} to {route?.params?.to || 'Any'} · Category: {route?.params?.category || 'All'}</Text>
-      <Button title="Clear date/category filters" variant="ghost" size="sm" onPress={() => navigation.setParams({ from: undefined, to: undefined, category: undefined, department: undefined, overdue: undefined })} />
+  const priorityControls = <View style={{ gap: 8 }}>
+    {(route?.params?.department || route?.params?.overdue || route?.params?.from || route?.params?.to || categoryFilter !== 'all' || severityFilter !== 'all' || unassignedOnly) && <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+      <Text style={styles.tableDate}>Active filters: {route?.params?.from || 'Any'} to {route?.params?.to || 'Any'} · Category: {categoryFilter} · Severity: {severityFilter}{unassignedOnly ? ' · Unassigned only' : ''}</Text>
+      <Button title="Clear filters" variant="ghost" size="sm" onPress={() => { setCategoryFilter('all'); setSeverityFilter('all'); setUnassignedOnly(false); setPriorityFilter('all'); navigation.setParams({ from: undefined, to: undefined, category: undefined, department: undefined, overdue: undefined, unassigned: undefined, severity: undefined }); }} />
     </View>}
     <Text style={styles.tableDate}>Priority</Text>
     <FilterChipGroup options={[
       { label: 'All priorities', value: 'all' }, { label: 'High Priority', value: 'high' },
       { label: 'Medium Priority', value: 'medium' }, { label: 'Low Priority', value: 'low' },
     ]} selectedValue={priorityFilter} onSelect={setPriorityFilter} />
+    <Text style={styles.tableDate}>Severity</Text>
+    <FilterChipGroup options={[
+      { label: 'All severities', value: 'all' }, { label: 'High', value: 'High' },
+      { label: 'Medium', value: 'Medium' }, { label: 'Low', value: 'Low' }, { label: 'Unavailable', value: 'unavailable' },
+    ]} selectedValue={severityFilter} onSelect={setSeverityFilter} />
+    <Text style={styles.tableDate}>Category</Text>
+    <FilterChipGroup options={[
+      { label: 'All', value: 'all' }, { label: 'Pothole', value: 'pothole' }, { label: 'Road damage', value: 'road_damage' },
+      { label: 'Garbage', value: 'garbage' }, { label: 'Water leak', value: 'water_leakage' },
+      { label: 'Drainage', value: 'drainage' }, { label: 'Streetlight', value: 'broken_streetlight' }, { label: 'Tree', value: 'broken_tree' },
+    ]} selectedValue={categoryFilter} onSelect={setCategoryFilter} />
+    {user?.isAdmin && (
+      <FilterChipGroup options={[
+        { label: 'All assignments', value: 'all' }, { label: 'Unassigned only', value: 'unassigned' },
+      ]} selectedValue={unassignedOnly ? 'unassigned' : 'all'} onSelect={(v) => setUnassignedOnly(v === 'unassigned')} />
+    )}
     <Text style={styles.tableDate}>Sort complaints</Text>
     <FilterChipGroup options={[
       { label: 'Priority first', value: 'priority' }, { label: 'Newest first', value: 'newest' },
@@ -412,6 +440,8 @@ export const AuthorityComplaintsScreen = ({ navigation, route }: any) => {
 
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [bulkLoading, setBulkLoading] = useState(false);
+  const [pendingBulk, setPendingBulk] = useState<{ action: 'verify' | 'status'; status?: 'In Progress' | 'Resolved' } | null>(null);
+  const [bulkSummary, setBulkSummary] = useState<string>('');
 
   const toggleSelect = (id: string) => {
     setSelectedIds((prev) => prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]);
@@ -425,45 +455,46 @@ export const AuthorityComplaintsScreen = ({ navigation, route }: any) => {
     }
   };
 
-  const handleBulkStatus = async (newStatus: 'In Progress' | 'Resolved') => {
-    if (selectedIds.length === 0) return;
+  const executeBulk = async () => {
+    if (!pendingBulk || selectedIds.length === 0) return;
     try {
       setBulkLoading(true);
-      const results = await Promise.allSettled(selectedIds.map(id => authorityApi.updateComplaintStatus(id, newStatus)));
-      const successes = results.flatMap(result => result.status === 'fulfilled' ? [result.value] : []);
-      const failedIds = selectedIds.filter((id,index) => results[index].status === 'rejected');
-      setComplaints(prev => prev.map(c => successes.find(updated => updated._id === c._id) || c));
+      setBulkSummary('');
+      const result = await authorityApi.bulkUpdate({
+        ids: selectedIds,
+        action: pendingBulk.action,
+        status: pendingBulk.status,
+      });
+      await fetchComplaints();
+      const failedIds = result.failed.map(f => f.id);
       setSelectedIds(failedIds);
-      setToast({ visible: true, message: `${successes.length} updated; ${failedIds.length} failed.`, type: failedIds.length ? 'error' : 'success' });
+      const summary = `${result.succeeded.length} succeeded, ${result.failed.length} failed.${result.failed.length ? ' First failure: ' + result.failed[0].reason : ''}`;
+      setBulkSummary(summary);
+      setToast({ visible: true, message: summary, type: result.failed.length ? 'error' : 'success' });
     } catch (error: any) {
-      setToast({ visible: true, message: error.message || 'Bulk status update failed.', type: 'error' });
+      setToast({ visible: true, message: error.message || 'Bulk operation failed.', type: 'error' });
     } finally {
       setBulkLoading(false);
+      setPendingBulk(null);
     }
   };
 
-  const handleBulkVerify = async () => {
+  const handleBulkStatus = (newStatus: 'In Progress' | 'Resolved') => {
     if (selectedIds.length === 0) return;
-    try {
-      setBulkLoading(true);
-      const results = await Promise.allSettled(selectedIds.map(id => authorityApi.verifyComplaint(id)));
-      const successes = results.flatMap(result => result.status === 'fulfilled' ? [result.value] : []);
-      const failedIds = selectedIds.filter((id,index) => results[index].status === 'rejected');
-      setComplaints(prev => prev.map(c => successes.find(updated => updated._id === c._id) || c));
-      setSelectedIds(failedIds);
-      setToast({ visible: true, message: `${successes.length} verified; ${failedIds.length} failed.`, type: failedIds.length ? 'error' : 'success' });
-    } catch (error: any) {
-      setToast({ visible: true, message: error.message || 'Bulk verification failed.', type: 'error' });
-    } finally {
-      setBulkLoading(false);
-    }
+    setPendingBulk({ action: 'status', status: newStatus });
+  };
+
+  const handleBulkVerify = () => {
+    if (selectedIds.length === 0) return;
+    setPendingBulk({ action: 'verify' });
   };
 
   const renderBulkBar = () => {
-    if (filteredComplaints.length === 0) return null;
+    if (filteredComplaints.length === 0 && !bulkSummary) return null;
     return (
       <View style={styles.bulkToolbar}>
-        <TouchableOpacity accessibilityRole="checkbox" accessibilityLabel="Select all complaints on this page" accessibilityState={{ checked: selectedIds.length > 0 && selectedIds.length === filteredComplaints.length }} onPress={handleSelectAll} style={styles.bulkSelectAllBtn} activeOpacity={0.7}>
+        {!!bulkSummary && <Text accessibilityLiveRegion="polite" style={{ width: '100%', fontSize: 12, color: COLORS.textSecondary, marginBottom: 4 }}>{bulkSummary}</Text>}
+        <TouchableOpacity accessibilityRole="checkbox" accessibilityLabel="Select all complaints on this page" accessibilityState={{ checked: selectedIds.length > 0 && selectedIds.length === filteredComplaints.length }} {...({ 'aria-checked': selectedIds.length > 0 && selectedIds.length === filteredComplaints.length } as any)} onPress={handleSelectAll} style={styles.bulkSelectAllBtn} activeOpacity={0.7}>
           <Ionicons
             name={selectedIds.length === filteredComplaints.length && filteredComplaints.length > 0 ? 'checkbox' : 'square-outline'}
             size={18}
@@ -516,7 +547,7 @@ export const AuthorityComplaintsScreen = ({ navigation, route }: any) => {
 
         <View style={styles.tableHeaderRow}>
           <View style={styles.tableCheckboxHeader}>
-            <TouchableOpacity accessibilityRole="checkbox" accessibilityLabel="Select all complaints on this page" accessibilityState={{ checked: selectedIds.length > 0 && selectedIds.length === filteredComplaints.length }} onPress={handleSelectAll} activeOpacity={0.8}>
+            <TouchableOpacity accessibilityRole="checkbox" accessibilityLabel="Select all complaints on this page" accessibilityState={{ checked: selectedIds.length > 0 && selectedIds.length === filteredComplaints.length }} {...({ 'aria-checked': selectedIds.length > 0 && selectedIds.length === filteredComplaints.length } as any)} onPress={handleSelectAll} activeOpacity={0.8}>
               <Ionicons name={selectedIds.length === filteredComplaints.length && filteredComplaints.length > 0 ? 'checkbox' : 'square-outline'} size={18} color={COLORS.textMuted} />
             </TouchableOpacity>
           </View>
@@ -554,6 +585,16 @@ export const AuthorityComplaintsScreen = ({ navigation, route }: any) => {
           />
         )}
 
+        <ConfirmationDialog
+          visible={!!pendingBulk}
+          title={pendingBulk?.action === 'verify' ? 'Confirm Bulk Verification' : `Confirm Bulk Update: ${pendingBulk?.status || ''}`}
+          message={`Apply this action to ${selectedIds.length} selected complaint(s)? Each record will be validated individually and recorded in the audit log.`}
+          confirmText="Confirm"
+          confirmVariant="primary"
+          loading={bulkLoading}
+          onConfirm={executeBulk}
+          onCancel={() => setPendingBulk(null)}
+        />
         <Toast visible={toast.visible} message={toast.message} type={toast.type} onDismiss={() => setToast((prev) => ({ ...prev, visible: false }))} />
       </SafeAreaView>
     );
@@ -561,7 +602,7 @@ export const AuthorityComplaintsScreen = ({ navigation, route }: any) => {
 
   return (
     <View style={styles.safeAreaMobile}>
-      <StatusBar barStyle="light-content" backgroundColor="#0F172A" />
+      <StatusBar barStyle="dark-content" backgroundColor={COLORS.surface} />
 
       <AuthorityMobileHeader
         title="Complaint Queue"
@@ -605,6 +646,16 @@ export const AuthorityComplaintsScreen = ({ navigation, route }: any) => {
         />
       )}
 
+      <ConfirmationDialog
+        visible={!!pendingBulk}
+        title={pendingBulk?.action === 'verify' ? 'Confirm Bulk Verification' : `Confirm Bulk Update: ${pendingBulk?.status || ''}`}
+        message={`Apply this action to ${selectedIds.length} selected complaint(s)? Each record will be validated individually and recorded in the audit log.`}
+        confirmText="Confirm"
+        confirmVariant="primary"
+        loading={bulkLoading}
+        onConfirm={executeBulk}
+        onCancel={() => setPendingBulk(null)}
+      />
       <Toast visible={toast.visible} message={toast.message} type={toast.type} onDismiss={() => setToast((prev) => ({ ...prev, visible: false }))} />
     </View>
   );
@@ -653,8 +704,8 @@ const styles = StyleSheet.create({
   headerBar: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: SPACING.lg, paddingTop: Platform.OS === 'ios' ? SPACING.md : SPACING.lg, paddingBottom: SPACING.lg, backgroundColor: '#0F172A' },
   backBtn: { width: 38, height: 38, borderRadius: BORDER_RADIUS.full, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.1)', marginRight: SPACING.md },
   headerTitle: { ...TYPOGRAPHY.h3, color: '#FFFFFF', flex: 1 },
-  countPill: { backgroundColor: 'rgba(255,255,255,0.2)', paddingHorizontal: 10, paddingVertical: 4, borderRadius: BORDER_RADIUS.full },
-  countPillText: { ...TYPOGRAPHY.caption, fontWeight: '800', color: '#FFFFFF' },
+  countPill: { backgroundColor: COLORS.primaryLight, borderWidth: 1, borderColor: COLORS.borderMaroon, paddingHorizontal: 10, paddingVertical: 4, borderRadius: BORDER_RADIUS.full },
+  countPillText: { ...TYPOGRAPHY.caption, fontWeight: '700', color: COLORS.primaryDark },
   filterSection: { paddingHorizontal: SPACING.lg, paddingTop: SPACING.md, paddingBottom: SPACING.sm, backgroundColor: COLORS.background, borderBottomWidth: 1, borderBottomColor: COLORS.borderLight },
   searchBar: { marginBottom: SPACING.sm },
   filterChips: { paddingVertical: SPACING.xs },

@@ -1,0 +1,78 @@
+{
+  "startedAt": "2026-12-20T11:26:49.952Z",
+  "checks": [
+    {
+      "name": "Citizen login & dashboard load",
+      "result": "PASS"
+    },
+    {
+      "name": "Citizen detail shows lifecycle timeline + feedback/reopening",
+      "result": "PASS"
+    },
+    {
+      "name": "Citizen feedback submitted & persisted via UI",
+      "result": "PASS"
+    },
+    {
+      "name": "Citizen Profile exposes privacy data export & deletion request",
+      "result": "PASS"
+    },
+    {
+      "name": "Officer login & department-scoped overview",
+      "result": "PASS"
+    },
+    {
+      "name": "Admin Console hidden from non-admin officers",
+      "result": "PASS"
+    },
+    {
+      "name": "Officer queue strictly scoped to assigned department",
+      "result": "PASS"
+    },
+    {
+      "name": "Officer internal note added & persisted (hidden from citizens)",
+      "result": "PASS"
+    },
+    {
+      "name": "Admin Console Overview loads real DB counts",
+      "result": "PASS"
+    },
+    {
+      "name": "Admin tab: Users",
+      "result": "PASS"
+    },
+    {
+      "name": "Admin tab: Officers",
+      "result": "PASS"
+    },
+    {
+      "name": "Admin tab: Departments",
+      "result": "PASS"
+    },
+    {
+      "name": "Admin tab: SLA Rules",
+      "result": "PASS"
+    },
+    {
+      "name": "Admin tab: Notifications",
+      "result": "PASS"
+    },
+    {
+      "name": "Admin tab: Health",
+      "result": "PASS"
+    },
+    {
+      "name": "Admin tab: Data",
+      "result": "PASS"
+    },
+    {
+      "name": "Invalid login returns safe error message",
+      "result": "PASS"
+    }
+  ],
+  "overflows": [],
+  "a11y": [],
+  "consoleErrors": [],
+  "pageErrors": [],
+  "finishedAt": "2026-12-20T11:27:12.703Z"
+}

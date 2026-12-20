@@ -16,8 +16,11 @@ export function durableAuditPlugin(schema: Schema, options: { entity: string }) 
     if (!context || !req?.user || !['POST', 'PUT', 'PATCH'].includes(req.method)) return null;
     // These are known route suffixes, not arbitrary URL or request data.
     const suffix = String(req.path).split('/').filter(Boolean).pop() || '';
-    const action = options.entity === 'Complaint' ? ({ status: 'status-updated', verify: 'complaint-verified', department: 'department-assigned', triage: 'triage-reviewed', duplicate: 'duplicate-confirmed', completion: 'repair-uploaded', review: 'repair-reviewed' } as any)[suffix] || 'complaint-submitted'
-      : options.entity === 'DepartmentRule' ? 'routing-updated' : 'account-updated';
+    const action = options.entity === 'Complaint'
+      ? ({ status: 'status-updated', verify: 'complaint-verified', department: 'department-assigned', triage: 'triage-reviewed', duplicate: 'duplicate-confirmed', completion: 'repair-uploaded', review: 'repair-reviewed', feedback: 'feedback-submitted', 'reopen-request': 'reopen-requested', 'reopen-review': 'reopen-reviewed', notes: 'internal-note-added' } as any)[suffix] || 'complaint-submitted'
+      : options.entity === 'DepartmentRule' ? 'routing-updated'
+      : options.entity === 'SlaPolicy' ? 'sla-updated'
+      : 'account-updated';
     return { _id: new Types.ObjectId(), actor: req.user._id, role: req.user.role, action,
       entity: options.entity, entityId, department: after?.assignedDepartment || after?.department || before?.assignedDepartment || before?.department || '',
       before: snapshot(before), after: snapshot(after), at: new Date(), requestId: context.requestId,

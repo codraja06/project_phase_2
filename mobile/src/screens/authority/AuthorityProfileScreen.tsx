@@ -1,5 +1,3 @@
-import { AdminAuditPanel } from '../../components/AdminAuditPanel';
-import { Disclosure } from '../../components/Disclosure';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useComplaintSummary } from '../../hooks/useComplaintSummary';
 import React, { useState } from 'react';
@@ -36,7 +34,6 @@ import { TYPOGRAPHY } from '../../theme/typography';
 import { useBreakpoint } from '../../hooks/useBreakpoint';
 import { useMobileMenu } from '../../contexts/MobileMenuContext';
 import { AuthorityMobileHeader } from '../../components/AuthorityMobileHeader';
-import { DepartmentMappingManager } from '../../components/DepartmentMappingManager';
 
 export const AuthorityProfileScreen = ({ navigation }: any) => {
   const { toggleMenu } = useMobileMenu();
@@ -195,10 +192,10 @@ export const AuthorityProfileScreen = ({ navigation }: any) => {
 
   return (
     <View style={isDesktop ? styles.safeArea : styles.safeAreaMobile}>
-      <StatusBar barStyle="light-content" backgroundColor="#0F172A" />
+      <StatusBar barStyle="dark-content" backgroundColor={COLORS.surface} />
 
       {!isDesktop && (
-        <AuthorityMobileHeader title="Officer Dossier" />
+        <AuthorityMobileHeader title="Officer Profile" />
       )}
 
       <ScrollView
@@ -206,13 +203,9 @@ export const AuthorityProfileScreen = ({ navigation }: any) => {
         contentContainerStyle={isDesktop ? styles.desktopContent : styles.mobileContent}
         showsVerticalScrollIndicator={false}
       >
-        <View style={{ marginBottom: 20 }}></View>
         {isDesktop && (
           <Animated.View entering={FadeInDown.duration(400)} style={styles.desktopHeader}>
-            <TouchableOpacity style={styles.backBtn} onPress={toggleMenu}>
-              <Ionicons name="chevron-back" size={24} color="#FFFFFF" />
-            </TouchableOpacity>
-            <Text style={styles.headerTitle}>Officer Dossier</Text>
+            <Text style={styles.headerTitle}>Officer Profile</Text>
           </Animated.View>
         )}
 
@@ -227,7 +220,7 @@ export const AuthorityProfileScreen = ({ navigation }: any) => {
                 <View style={styles.profileInfo}>
                   <Text style={styles.profileName}>{user?.name || 'Municipal Officer'}</Text>
                   <View style={styles.badgeRow}>
-                    <Badge label="MUNICIPAL AUTHORITY" variant="default" icon={<Ionicons name="shield-checkmark" size={10} color="#FFF" />} />
+                    <Badge label="MUNICIPAL AUTHORITY" variant="default" icon={<Ionicons name="shield-checkmark" size={10} color={COLORS.primaryDark} />} />
                     <Text style={styles.profileEmail}>{user?.email || 'officer@city.gov'}</Text>
                   </View>
                   <Text style={styles.profileLocality}>Authorized authority account</Text>
@@ -302,8 +295,15 @@ export const AuthorityProfileScreen = ({ navigation }: any) => {
           ))}
         </View>
 
-        {user?.isAdmin && <Disclosure title="Audit logs" keepMounted><AdminAuditPanel /></Disclosure>}
-        {user?.isAdmin && <Disclosure title="Department routing & access" keepMounted><DepartmentMappingManager /></Disclosure>}
+        {user?.isAdmin && (
+          <View style={{ marginBottom: SPACING.xl }}>
+            <Button
+              title="Open Admin Console"
+              icon={<Ionicons name="settings-outline" size={18} color="#FFFFFF" />}
+              onPress={() => navigation.navigate('AdminPortal')}
+            />
+          </View>
+        )}
         <Animated.View entering={FadeInUp.delay(500)}>
           <Text style={styles.sectionHeader}>Session</Text>
           <Card style={{ borderColor: COLORS.errorBorder }}>
@@ -410,20 +410,20 @@ export const AuthorityProfileScreen = ({ navigation }: any) => {
 };
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: '#0F172A' },
-  safeAreaMobile: { flex: 1, backgroundColor: COLORS.backgroundNeutral },
-  container: { flex: 1, backgroundColor: COLORS.backgroundNeutral },
+  safeArea: { flex: 1, backgroundColor: COLORS.background },
+  safeAreaMobile: { flex: 1, backgroundColor: COLORS.background },
+  container: { flex: 1, backgroundColor: COLORS.background },
   desktopContent: { padding: 24, maxWidth: 1280, alignSelf: 'center', width: '100%' },
   mobileContent: { padding: SPACING.lg, paddingBottom: 100 },
-  desktopHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: SPACING['4xl'], backgroundColor: '#0F172A', padding: SPACING.xl, borderRadius: BORDER_RADIUS.lg, ...SHADOWS.card },
-  backBtn: { width: 38, height: 38, borderRadius: BORDER_RADIUS.full, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.1)', marginRight: SPACING.md },
-  headerTitle: { ...TYPOGRAPHY.h3, color: '#FFFFFF' },
+  desktopHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: SPACING.xl, paddingBottom: SPACING.md, borderBottomWidth: 1, borderBottomColor: COLORS.borderLight },
+  backBtn: { width: 38, height: 38, borderRadius: BORDER_RADIUS.sm, alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.backgroundNeutral, marginRight: SPACING.md },
+  headerTitle: { ...TYPOGRAPHY.h1, color: COLORS.textPrimary },
   profileHeaderCard: { marginBottom: SPACING.xl },
   profileHeaderDesktop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: SPACING.xl },
   profileHeaderMobile: { flexDirection: 'column', padding: SPACING.lg },
   profileHeaderLeft: { flexDirection: 'row', alignItems: 'center' },
-  avatarContainer: { width: 64, height: 64, borderRadius: 32, backgroundColor: '#0F172A', alignItems: 'center', justifyContent: 'center', marginRight: SPACING.lg },
-  avatarText: { ...TYPOGRAPHY.h3, color: '#FFFFFF' },
+  avatarContainer: { width: 64, height: 64, borderRadius: 32, backgroundColor: COLORS.primaryLight, borderWidth: 1, borderColor: COLORS.borderMaroon, alignItems: 'center', justifyContent: 'center', marginRight: SPACING.lg },
+  avatarText: { ...TYPOGRAPHY.h3, color: COLORS.primaryDark },
   profileInfo: { flex: 1, minWidth: 0 },
   profileName: { ...TYPOGRAPHY.h4, color: COLORS.textPrimary, marginBottom: 4 },
   badgeRow: { flexDirection: 'row', alignItems: 'center', gap: SPACING.sm, marginBottom: 4, flexWrap: 'wrap' },

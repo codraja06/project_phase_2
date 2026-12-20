@@ -36,8 +36,9 @@ export const managementApi = {
   async assignDepartment(id: string, department: string, reason: string): Promise<Complaint> {
     const envelope: any = await axiosClient.patch(`/management/complaints/${id}/department`, { department, reason }); return envelope.data;
   },
-  async uploadCompletion(id: string, uri: string): Promise<Complaint> {
+  async uploadCompletion(id: string, uri: string, note?: string): Promise<Complaint> {
     const form = new FormData();
+    if (note?.trim()) form.append('note', note.trim());
     if (Platform.OS === 'web') {
       const blob = await (await fetch(uri)).blob();
       form.append('image', blob, `repair.${blob.type === 'image/png' ? 'png' : blob.type === 'image/webp' ? 'webp' : 'jpg'}`);
@@ -50,6 +51,12 @@ export const managementApi = {
   },
   async reviewCompletion(id: string, decision: 'accepted' | 'rejected', note: string): Promise<Complaint> {
     const envelope: any = await axiosClient.patch(`/management/complaints/${id}/completion/review`, { decision, note }); return envelope.data;
+  },
+  async reviewReopen(id: string, decision: 'accepted' | 'rejected', note: string): Promise<Complaint> {
+    const envelope: any = await axiosClient.patch(`/management/complaints/${id}/reopen-review`, { decision, note }); return envelope.data;
+  },
+  async addInternalNote(id: string, text: string): Promise<Complaint> {
+    const envelope: any = await axiosClient.post(`/management/complaints/${id}/notes`, { text }); return envelope.data;
   },
   async getHotspots(params: { cellDegrees?: number; windowDays?: number; category?: string; status?: string; priority?: string; from?: string; to?: string }): Promise<{ clusters: HotspotCluster[]; cellDegrees: number; windowDays: number }> {
     const envelope: any = await axiosClient.get('/management/hotspots', { params }); return envelope.data;

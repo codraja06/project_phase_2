@@ -10,7 +10,7 @@ import { ApiResponse } from '../utils/apiResponse';
 import { updateStatusSchema } from '../validators/complaintValidator';
 import { withPriority, priorityScoreExpression } from '../services/triageService';
 import { z } from 'zod';
-import { attemptNotificationFlush, notificationIntent } from '../services/notificationOutboxService';
+import { appendNotificationIntent, attemptNotificationFlush, notificationIntent } from '../services/notificationOutboxService';
 
 export const getAllComplaints = async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
@@ -51,6 +51,22 @@ export const getAllComplaints = async (req: AuthRequest, res: Response, next: Ne
       Object.assign(conditions, analyticsFilter(dates));
     }
     if (req.query.department) conditions.assignedDepartment = z.string().trim().min(1).max(100).parse(req.query.department);
+    if (req.query.unassigned === 'true') {
+      if (!req.user?.isAdmin) throw new ApiError(403, 'Administrator access required to view unassigned complaints.');
+      conditions.$and = [...(conditions.$and || []), { $or: [{ assignedDepartment: '' }, { assignedDepartment: { $exists: false } }] }];
+    }
+    if (req.query.severity && req.query.severity !== 'all') {
+      const sev = z.enum(['Low', 'Medium', 'High', 'uncertain', 'unavailable']).parse(req.query.severity);
+      if (sev === 'uncertain') {
+        conditions['severityReview.level'] = { $in: [null, undefined] };
+        conditions['severity.state'] = 'uncertain';
+      } else if (sev === 'unavailable') {
+        conditions['severityReview.level'] = { $in: [null, undefined] };
+        conditions.$and = [...(conditions.$and || []), { $or: [{ 'severity.state': 'unavailable' }, { severity: { $exists: false } }] }];
+      } else {
+        conditions.$and = [...(conditions.$and || []), { $or: [{ 'severityReview.level': sev }, { 'severityReview.level': { $in: [null, undefined] }, 'severity.level': sev }] }];
+      }
+    }
     if (req.query.overdue === 'true') {
       if (!env.RESOLUTION_TARGET_HOURS || env.RESOLUTION_TARGET_HOURS <= 0) throw new ApiError(400, 'No resolution target configured.');
       conditions.status = { $ne: 'Resolved' };
@@ -107,7 +123,7 @@ export const getAllComplaints = async (req: AuthRequest, res: Response, next: Ne
 export const getAuthorityComplaintById = async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const { id } = req.params;
-    const complaint = await Complaint.findOne({ _id: id, ...authorityScope(req.user) }).populate('createdBy', 'name email phone');
+    const complaint = await Complaint.findOne({ _id: id, ...authorityScope(req.user) }).select('+internalNotes').populate('createdBy', 'name email phone');
 
     if (!complaint) {
       throw new ApiError(404, 'Complaint not found');
@@ -165,7 +181,11 @@ export const updateComplaintStatus = async (req: AuthRequest, res: Response, nex
 
     const updated = await Complaint.findOneAndUpdate(
       { _id: id, status: currentStatus, ...authorityScope(req.user) },
-      { $set: { status: targetStatus, ...(targetStatus === 'Resolved' ? { resolvedAt: changedAt, resolutionNoticeAt: changedAt, resolutionNoticePending: true } : { notificationOutboxPending: true }) },
+      { $set: {
+          status: targetStatus,
+          ...(targetStatus === 'In Progress' && !complaint.workStartedAt ? { workStartedAt: changedAt } : {}),
+          ...(targetStatus === 'Resolved' ? { resolvedAt: changedAt, resolutionNoticeAt: changedAt, resolutionNoticePending: true } : { notificationOutboxPending: true }),
+        },
         $push: { statusHistory: { status: targetStatus, at: changedAt, by: req.user!._id },
           ...(targetStatus !== 'Resolved' ? { notificationOutbox: notificationIntent(`${complaint._id}:status:${targetStatus}`,
             `Complaint ${targetStatus}`, `${complaint.complaintId} is now ${targetStatus}.`) } : {}) } },
@@ -217,6 +237,124 @@ export const verifyComplaint = async (req: AuthRequest, res: Response, next: Nex
     await complaint.save();
 
     res.status(200).json(new ApiResponse('Complaint verified by authority', withPriority(complaint)));
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const bulkUpdateComplaints = async (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    const schema = z.object({
+      ids: z.array(z.string().regex(/^[a-f\d]{24}$/i, 'Invalid complaint ID')).min(1).max(50),
+      action: z.enum(['verify', 'status', 'assign']),
+      status: z.enum(['In Progress', 'Resolved']).optional(),
+      department: z.string().trim().min(2).max(100).optional(),
+      reason: z.string().trim().max(300).optional(),
+    });
+    const input = schema.parse(req.body);
+    if (input.action === 'status' && !input.status) throw new ApiError(400, 'Select a target status.');
+    if (input.action === 'assign') {
+      if (!req.user?.isAdmin) throw new ApiError(403, 'Administrator access required for bulk department assignment.');
+      if (!input.department) throw new ApiError(400, 'Select a department for assignment.');
+    }
+    const scope = authorityScope(req.user);
+    const uniqueIds = [...new Set(input.ids)];
+    const succeeded: { id: string; complaintId: string }[] = [];
+    const failed: { id: string; reason: string }[] = [];
+    const now = new Date();
+
+    for (const complaintId of uniqueIds) {
+      try {
+        const complaint = await Complaint.findOne({ _id: complaintId, ...scope }).select('+notificationOutbox');
+        if (!complaint) {
+          failed.push({ id: complaintId, reason: 'Not found or outside your department.' });
+          continue;
+        }
+        if (input.action === 'verify') {
+          if (complaint.verified) {
+            succeeded.push({ id: complaintId, complaintId: complaint.complaintId });
+            continue;
+          }
+          complaint.verified = true;
+          complaint.officerId = req.user!._id;
+          complaint.auditHistory = [...(complaint.auditHistory || []), {
+            action: 'bulk-verified', at: now, by: req.user!._id, after: 'verified',
+            reason: input.reason || 'Bulk verification by officer.',
+          }];
+          complaint.$where = scope;
+          await complaint.save();
+          succeeded.push({ id: complaintId, complaintId: complaint.complaintId });
+        } else if (input.action === 'assign') {
+          const before = complaint.assignedDepartment || 'Unassigned';
+          complaint.assignedDepartment = input.department!;
+          complaint.assignedDepartmentInfo = null;
+          complaint.assignedAt = now;
+          complaint.assignedBy = req.user!._id;
+          complaint.auditHistory = [...(complaint.auditHistory || []), {
+            action: 'bulk-department-assigned', at: now, by: req.user!._id, before, after: input.department!,
+            reason: input.reason || 'Bulk department assignment by administrator.',
+          }];
+          appendNotificationIntent(complaint, notificationIntent(`${complaint._id}:department:${now.getTime()}`,
+            'Department assigned', `${input.department!} is assigned to your report.`));
+          complaint.$where = scope;
+          await complaint.save();
+          await attemptNotificationFlush(complaint._id);
+          succeeded.push({ id: complaintId, complaintId: complaint.complaintId });
+        } else if (input.action === 'status') {
+          const target = input.status!;
+          if (complaint.status === target) {
+            succeeded.push({ id: complaintId, complaintId: complaint.complaintId });
+            continue;
+          }
+          if (complaint.status === 'Resolved') {
+            failed.push({ id: complaintId, reason: 'Already resolved.' });
+            continue;
+          }
+          if (complaint.status === 'Pending' && target === 'Resolved') {
+            failed.push({ id: complaintId, reason: 'Must move to In Progress before Resolved.' });
+            continue;
+          }
+          if (target === 'Resolved' && complaint.completionImageUrl && complaint.completionReview !== 'accepted') {
+            failed.push({ id: complaintId, reason: 'Repair evidence must be accepted before resolving.' });
+            continue;
+          }
+          const updated = await Complaint.findOneAndUpdate(
+            { _id: complaintId, status: complaint.status, ...scope },
+            {
+              $set: {
+                status: target,
+                ...(target === 'In Progress' && !complaint.workStartedAt ? { workStartedAt: now } : {}),
+                ...(target === 'Resolved' ? { resolvedAt: now, resolutionNoticeAt: now, resolutionNoticePending: true } : { notificationOutboxPending: true }),
+              },
+              $push: {
+                statusHistory: { status: target, at: now, by: req.user!._id },
+                auditHistory: { action: 'bulk-status-updated', at: now, by: req.user!._id, before: complaint.status, after: target, reason: input.reason || `Bulk update to ${target}.` },
+                ...(target !== 'Resolved' ? { notificationOutbox: notificationIntent(`${complaint._id}:status:${target}`, `Complaint ${target}`, `${complaint.complaintId} is now ${target}.`) } : {}),
+              },
+            },
+            { new: true, runValidators: true }
+          );
+          if (!updated) {
+            failed.push({ id: complaintId, reason: 'Record changed concurrently.' });
+            continue;
+          }
+          if (target === 'Resolved') {
+            try { await queueResolutionNotifications(updated); } catch { /* worker retries */ }
+          } else {
+            await attemptNotificationFlush(updated._id);
+          }
+          succeeded.push({ id: complaintId, complaintId: updated.complaintId });
+        }
+      } catch (err: any) {
+        failed.push({ id: complaintId, reason: err?.message || 'Update failed.' });
+      }
+    }
+
+    res.status(200).json(new ApiResponse(`Bulk operation completed: ${succeeded.length} succeeded, ${failed.length} failed.`, {
+      action: input.action,
+      succeeded,
+      failed,
+    }));
   } catch (error) {
     next(error);
   }

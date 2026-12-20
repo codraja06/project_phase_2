@@ -24,11 +24,12 @@ export type CitizenStackParamList = {
 
 export type AuthorityTabParamList = {
   AuthorityDashboard: undefined;
-  AllComplaints: { filter?: string; from?: string; to?: string; category?: string; search?: string } | undefined;
+  AllComplaints: { filter?: string; from?: string; to?: string; category?: string; search?: string; department?: string; severity?: string; unassigned?: boolean; overdue?: boolean } | undefined;
   AuthorityMap: undefined;
   AuthorityAnalytics: undefined;
   AuthorityNotifications: undefined;
   AuthorityProfile: undefined;
+  AdminPortal: undefined;
 };
 
 export type AuthorityStackParamList = {

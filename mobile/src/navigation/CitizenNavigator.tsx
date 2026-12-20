@@ -14,6 +14,7 @@ import { CitizenTabParamList, CitizenStackParamList } from '../types/navigation'
 import { COLORS } from '../constants/theme';
 import { useBreakpoint } from '../hooks/useBreakpoint';
 import { CitizenSidebar } from '../components/CitizenSidebar';
+import { FloatingAssistantLauncher } from '../components/FloatingAssistantLauncher';
 
 import { CitizenDashboardScreen } from '../screens/citizen/CitizenDashboardScreen';
 import { ReportIssueScreen } from '../screens/citizen/ReportIssueScreen';
@@ -165,6 +166,10 @@ const CitizenTabs = (_props: any) => {
             options={{ title: 'Profile', headerShown: false }}
           />
         </Tab.Navigator>
+        <FloatingAssistantLauncher
+          activeRoute={activeRoute}
+          onPress={() => handleSidebarNavigate('CivicAssistant')}
+        />
       </View>
     </WorkspaceShell>
   );

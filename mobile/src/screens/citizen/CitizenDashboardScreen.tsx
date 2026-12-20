@@ -66,10 +66,11 @@ export const CitizenDashboardScreen = ({ navigation }: any) => {
       </View>
       {error ? <View accessibilityRole="alert" style={s.error}><Text style={s.errorText}>{error}</Text><Button title="Retry" variant="outline" onPress={fetchData} /></View> : <>
         <View style={s.statusSummary}>{[
-          { label: 'Pending', status: 'Pending', filter: 'pending' },
-          { label: 'In progress', status: 'In Progress', filter: 'in_progress' },
-          { label: 'Resolved', status: 'Resolved', filter: 'resolved' },
-        ].map(item => { const count = complaints.filter(c => c.status === item.status).length; return <TouchableOpacity key={item.filter} accessibilityRole="button" accessibilityLabel={`${item.label}: ${count}`} onPress={() => navigation.navigate('ComplaintHistory', { filter: item.filter, days: 0 })} style={[s.statusItem, { borderTopColor: item.filter === 'pending' ? '#B7791F' : item.filter === 'in_progress' ? '#3867A6' : '#23815C' }]}><Ionicons name={item.filter === 'pending' ? 'time-outline' : item.filter === 'in_progress' ? 'construct-outline' : 'checkmark-circle-outline'} size={20} color={INK} /><Text style={s.metricValue}>{count}</Text><Text style={s.metricLabel}>{item.label}</Text></TouchableOpacity>; })}</View>
+          { label: 'Total', status: 'All', filter: 'all', icon: 'documents-outline', color: '#18181B' },
+          { label: 'Pending', status: 'Pending', filter: 'pending', icon: 'time-outline', color: '#B45309' },
+          { label: 'In progress', status: 'In Progress', filter: 'in_progress', icon: 'construct-outline', color: '#1D4ED8' },
+          { label: 'Resolved', status: 'Resolved', filter: 'resolved', icon: 'checkmark-circle-outline', color: '#047857' },
+        ].map(item => { const count = item.status === 'All' ? complaints.length : complaints.filter(c => c.status === item.status).length; return <TouchableOpacity key={item.filter} accessibilityRole="button" accessibilityLabel={`${item.label}: ${count}`} onPress={() => navigation.navigate('ComplaintHistory', { filter: item.filter, days: 0 })} style={[s.statusItem, width < 640 && { flexBasis: '46%', minWidth: '44%', minHeight: 108 }, { borderTopColor: item.color }]}><Ionicons name={item.icon as any} size={18} color={INK} /><Text style={s.metricValue}>{count}</Text><Text style={s.metricLabel}>{item.label}</Text></TouchableOpacity>; })}</View>
         <View testID="recent-incidents" style={s.recent}><View style={PAGE.header}><Text accessibilityRole="header" style={PAGE.heading}>Recent complaints</Text><Button title="View all" variant="link" onPress={() => navigation.navigate('ComplaintHistory', { filter: 'all', days: 0 })} /></View>
           {complaints.length ? complaints.slice(0, 3).map(c => <IncidentSummary key={c._id} complaint={c} onPress={() => navigation.navigate('ComplaintDetail', { complaintId: c._id })} />) : <Text style={PAGE.body}>No complaints yet. Your submitted reports and their updates will appear here.</Text>}
         </View>
@@ -82,7 +83,7 @@ const s = StyleSheet.create({
   heroGuide: { width: 300, gap: 24, padding: 24, backgroundColor: '#FFFFFF', borderRadius: 14 },
   guideRow: { flexDirection: 'row', gap: 12, alignItems: 'center' }, guideIcon: { width: 40, height: 40, borderRadius: 10, backgroundColor: '#FFF1F0', alignItems: 'center', justifyContent: 'center' }, guideTitle: { color: INK, fontSize: 14, lineHeight: 21, fontWeight: '600' },
   statusSummary: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
-  statusItem: { flex: 1, minWidth: 84, minHeight: 128, gap: 8, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E1E5EB', borderTopWidth: 3, borderRadius: 12, padding: 16 },
+  statusItem: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 140, minHeight: 120, gap: 8, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E4E4E7', borderTopWidth: 3, borderRadius: 12, padding: 16 },
   screen: { flex: 1, backgroundColor: '#F5F7FA', minWidth: 0 },
   page: { width: '100%', maxWidth: 1800, alignSelf: 'center', gap: 24, paddingBottom: 36 },
   flex: { flex: 1, minWidth: 0 }, header: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16 },

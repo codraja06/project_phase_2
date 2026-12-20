@@ -8,6 +8,8 @@ import {
   getMe,
   updateProfile,
   changePassword,
+  exportMyData,
+  requestAccountDeletion,
 } from '../controllers/authController';
 import { authenticate } from '../middleware/auth';
 import { authRateLimiter } from '../middleware/rateLimiter';
@@ -41,6 +43,8 @@ router.post('/google', authRateLimiter, googleAuth);
 router.post('/google/link', authenticate, authRateLimiter, linkGoogle);
 router.post('/logout', authenticate, logout);
 router.get('/me', authenticate, getMe);
+router.get('/me/export', authenticate, exportMyData);
+router.post('/me/deletion-request', authenticate, requestAccountDeletion);
 router.put('/profile', authenticate, updateProfile);
 router.put('/change-password', authenticate, changePassword);
 

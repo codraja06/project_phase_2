@@ -24,6 +24,9 @@ export const ComplaintManagementPanel = ({ complaint, onChange }: { complaint: C
   const [candidates, setCandidates] = useState<DuplicateMatch[]>([]);
   const [candidateError, setCandidateError] = useState('');
   const [reviewNote, setReviewNote] = useState('');
+  const [completionNote, setCompletionNote] = useState('');
+  const [reopenNote, setReopenNote] = useState('');
+  const [noteText, setNoteText] = useState('');
   const [working, setWorking] = useState(false);
   const [message, setMessage] = useState('');
   useEffect(() => { setDepartment(complaint.assignedDepartment || ''); }, [complaint.assignedDepartment]);
@@ -36,7 +39,10 @@ export const ComplaintManagementPanel = ({ complaint, onChange }: { complaint: C
   const chooseCompletion = async () => {
     try {
       const image = await selectImage('library');
-      if (image?.uri) await run(() => managementApi.uploadCompletion(complaint._id, image.uri), 'Completion photo submitted for review.');
+      if (image?.uri) {
+        await run(() => managementApi.uploadCompletion(complaint._id, image.uri, completionNote), 'Completion photo submitted for review.');
+        setCompletionNote('');
+      }
     } catch (e: any) { setMessage(e.message || 'Unable to select a photo.'); }
   };
   const findCandidates = async () => {
@@ -86,7 +92,21 @@ export const ComplaintManagementPanel = ({ complaint, onChange }: { complaint: C
         <View style={{ flex: 1 }}><Text style={body}>Before</Text><Image source={{ uri: complaint.imageUrl }} accessibilityLabel="Original complaint photo" style={{ width: '100%', height: 180, resizeMode: 'contain', backgroundColor: COLORS.backgroundNeutral }} /></View>
         <View style={{ flex: 1 }}><Text style={body}>After · {complaint.completionReview || 'pending review'}</Text><Image source={{ uri: complaint.completionImageUrl }} accessibilityLabel="Submitted completion photo" style={{ width: '100%', height: 180, resizeMode: 'contain', backgroundColor: COLORS.backgroundNeutral }} /></View>
       </View> : <Text style={body}>No completion photo submitted.</Text>}
-      {complaint.status === 'In Progress' && <Button title={complaint.completionImageUrl ? 'Replace completion photo' : 'Upload completion photo'} variant="outline" disabled={working} onPress={chooseCompletion} />}
+      {complaint.status === 'In Progress' && (
+        <View style={{ gap: 8 }}>
+          <TextInput accessibilityLabel="Repair notes" style={field} value={completionNote} onChangeText={setCompletionNote} placeholder="Optional repair note describing work performed" multiline />
+          <Button title={complaint.completionImageUrl ? 'Replace completion photo' : 'Upload completion photo'} variant="outline" disabled={working} onPress={chooseCompletion} />
+        </View>
+      )}
+      {!!complaint.completionNote && <Text style={body}>Repair note: {complaint.completionNote}</Text>}
+      {complaint.completionComparison && (
+        <View style={{ padding: 12, borderRadius: 8, backgroundColor: COLORS.backgroundNeutral, gap: 4 }}>
+          <Text style={{ fontWeight: '700', color: COLORS.textPrimary }}>Automated visual comparison ({complaint.completionComparison.changeLevel} difference)</Text>
+          <Text style={body}>{complaint.completionComparison.summary}</Text>
+          <Text style={body}>Changed region: {complaint.completionComparison.changedRegionPercent}% · Color similarity: {complaint.completionComparison.colorSimilarity}</Text>
+          <Text style={{ fontSize: 12, color: COLORS.textMuted }}>{complaint.completionComparison.disclaimer}</Text>
+        </View>
+      )}
       {complaint.completionReview === 'pending' && <>
         <TextInput accessibilityLabel="Repair evidence review note" style={field} value={reviewNote} onChangeText={setReviewNote} placeholder="Review note (required for rejection)" multiline />
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
@@ -97,6 +117,50 @@ export const ComplaintManagementPanel = ({ complaint, onChange }: { complaint: C
       {!!complaint.completionReviewNote && <Text style={body}>Review note: {complaint.completionReviewNote}</Text>}
       {complaint.statusHistory?.length ? <View style={{ gap: 3 }}><Text style={body}>Recorded status history</Text>{complaint.statusHistory.map((event, index) => <Text key={`${index}-${event.at}`} style={body}>{event.status} · {new Date(event.at).toLocaleString()}</Text>)}</View> : null}
     </View>
+    {(complaint.feedback || complaint.reopenRequest || complaint.resolutionHistory?.length) && (
+      <View style={section}>
+        <Text style={heading}>Citizen feedback & reopening</Text>
+        {complaint.feedback && <Text style={body}>Rating: {complaint.feedback.rating}/5 · Fixed: {complaint.feedback.issueFixed ? 'Yes' : 'No'}{complaint.feedback.comment ? ` · "${complaint.feedback.comment}"` : ''}</Text>}
+        {complaint.reopenRequest && (
+          <View style={{ gap: 8 }}>
+            <Text style={body}>Reopening request ({complaint.reopenRequest.status}): {complaint.reopenRequest.reason}</Text>
+            {!!complaint.reopenRequest.reviewNote && <Text style={body}>Review note: {complaint.reopenRequest.reviewNote}</Text>}
+            {complaint.reopenRequest.status === 'pending' && (
+              <>
+                <TextInput accessibilityLabel="Reopening review note" style={field} value={reopenNote} onChangeText={setReopenNote} placeholder="Explain decision (at least 5 characters)" multiline />
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                  <Button title="Accept & reopen" disabled={working || reopenNote.trim().length < 5} onPress={() => run(() => managementApi.reviewReopen(complaint._id, 'accepted', reopenNote.trim()), 'Complaint reopened and returned to In Progress.')} />
+                  <Button title="Decline request" variant="outline" disabled={working || reopenNote.trim().length < 5} onPress={() => run(() => managementApi.reviewReopen(complaint._id, 'rejected', reopenNote.trim()), 'Reopening request declined.')} />
+                </View>
+              </>
+            )}
+          </View>
+        )}
+        {complaint.resolutionHistory?.length ? <Disclosure title={`Previous resolution history (${complaint.resolutionHistory.length})`}>
+          {complaint.resolutionHistory.map((h, i) => <Text key={`${i}-${h.resolvedAt}`} style={body}>Resolved {new Date(h.resolvedAt).toLocaleString()}{h.reopenedAt ? ` → Reopened ${new Date(h.reopenedAt).toLocaleString()} (${h.reopenReason || ''})` : ''}</Text>)}
+        </Disclosure> : null}
+      </View>
+    )}
     {!!complaint.auditHistory?.length && <Disclosure title="Decision history">{complaint.auditHistory.slice().reverse().map((event, index) => <Text key={`${index}-${event.at}`} style={body}>{event.action}: {event.before || '-'} to {event.after || '-'} / {new Date(event.at).toLocaleString()} / {event.by || 'Configured routing rule'} / {event.reason}</Text>)}</Disclosure>}
+    <View style={section}>
+      <Text style={heading}>Internal officer notes</Text>
+      <Text style={body}>Staff-only notes. Citizens never see internal notes.</Text>
+      {complaint.internalNotes?.length ? complaint.internalNotes.slice().reverse().map((n, i) => (
+        <View key={`${n.at}-${i}`} style={{ borderTopWidth: 1, borderColor: COLORS.borderLight, paddingTop: 8, gap: 2 }}>
+          <Text style={{ fontWeight: '600', color: COLORS.textPrimary, fontSize: 13 }}>{n.byName || 'Officer'} · {new Date(n.at).toLocaleString()}</Text>
+          <Text style={body}>{n.text}</Text>
+        </View>
+      )) : <Text style={body}>No internal notes recorded yet.</Text>}
+      <TextInput accessibilityLabel="Add internal officer note" style={field} value={noteText} onChangeText={setNoteText} placeholder="Add an internal coordination note…" multiline />
+      <Button
+        title={working ? 'Saving…' : 'Save internal note'}
+        variant="outline"
+        disabled={working || noteText.trim().length < 3}
+        onPress={async () => {
+          await run(() => managementApi.addInternalNote(complaint._id, noteText.trim()), 'Internal note saved.');
+          setNoteText('');
+        }}
+      />
+    </View>
   </View>;
 };
